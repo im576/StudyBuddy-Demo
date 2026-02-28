@@ -1,815 +1,538 @@
-import { useState, useEffect, useRef, useCallback } from "react";
-import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, LineChart, Line, Tooltip } from "recharts";
-import * as Tone from "tone";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
+
+const ChatBot = lazy(() => import("./ChatBot.jsx"));
+const FlashMission = lazy(() => import("./FlashMission.jsx"));
+const Leaderboard = lazy(() => import("./Leaderboard.jsx"));
 
 /* ═══════════════════════════════════════════════════
-   CONSTANTS & DATA
+   DESIGN TOKENS
    ═══════════════════════════════════════════════════ */
-
 const C = {
-  mint: "#00C9A7", mintDk: "#00A88A", coral: "#FF6B6B", purple: "#845EF7",
-  yellow: "#FFD93D", orange: "#FF922B", blue: "#4DABF7", pink: "#F06595",
-  bg: "#0F1129", bgCard: "#1A1D3A", bgLight: "#252850", text: "#FFFFFF",
-  textDim: "#8B8FAE", success: "#22C55E", danger: "#EF4444",
-  gold: "#FFD700", silver: "#C0C0C0", bronze: "#CD7F32",
+  mint: "#00C9A7", mintDk: "#00A88A",
+  coral: "#FF6B6B", purple: "#845EF7", purpleDk: "#6741D9",
+  yellow: "#FFD93D", orange: "#FF922B",
+  blue: "#4DABF7", pink: "#F06595",
+  bg: "#070918", bgCard: "#0F1230", bgLight: "#181C48",
+  text: "#FFFFFF", textDim: "#5B609A", textMid: "#8E93C4",
+  success: "#22C55E", danger: "#EF4444",
+  gold: "#FFD700",
 };
 
-const SUBJECTS = [
-  { id: "math", icon: "🧮", name: "Math", color: C.mint, gradient: `linear-gradient(135deg, #00C9A7, #00E5C4)` },
-  { id: "science", icon: "🔬", name: "Science", color: C.blue, gradient: `linear-gradient(135deg, #4DABF7, #74C0FC)` },
-  { id: "english", icon: "📝", name: "English", color: C.purple, gradient: `linear-gradient(135deg, #845EF7, #B197FC)` },
-  { id: "history", icon: "🏛️", name: "History", color: C.orange, gradient: `linear-gradient(135deg, #FF922B, #FFB366)` },
+const ARENAS = [
+  { id: 1, name: "Bronze Basics", range: "400–800", icon: "🏟️", color: "#CD7F32" },
+  { id: 2, name: "Silver Scholar", range: "800–1000", icon: "⚔️", color: "#A0AEC0" },
+  { id: 3, name: "Gold Grinder", range: "1000–1200", icon: "🏆", color: "#FFD700" },
+  { id: 4, name: "Platinum Pro", range: "1200–1400", icon: "💎", color: "#63B3ED" },
+  { id: 5, name: "Diamond Elite", range: "1400–1600", icon: "👑", color: "#B794F4" },
 ];
 
-const SAMPLE_QUESTIONS = {
-  math: [
-    { question: "Solve: 3x + 7 = 22", options: ["x = 3", "x = 5", "x = 7", "x = 4"], correct: 1, explanation: "Subtract 7 from both sides: 3x = 15. Divide by 3: x = 5.", steps: ["Start: 3x + 7 = 22", "Subtract 7: 3x = 15", "Divide by 3: x = 5"], difficulty: "easy" },
-    { question: "What is the area of a triangle with base 10 and height 6?", options: ["60", "30", "16", "36"], correct: 1, explanation: "Area = ½ × base × height = ½ × 10 × 6 = 30.", steps: ["Formula: A = ½ × b × h", "Plug in: A = ½ × 10 × 6", "Calculate: A = 30"], difficulty: "easy" },
-    { question: "Simplify: 2(4x - 3) + 5x", options: ["13x - 6", "8x - 6", "13x - 3", "8x - 1"], correct: 0, explanation: "Distribute: 8x - 6 + 5x = 13x - 6.", steps: ["Distribute 2: 8x - 6 + 5x", "Combine like terms: 13x - 6"], difficulty: "medium" },
-    { question: "What is 15% of 80?", options: ["10", "12", "15", "8"], correct: 1, explanation: "15% of 80 = 0.15 × 80 = 12.", steps: ["Convert: 15% = 0.15", "Multiply: 0.15 × 80 = 12"], difficulty: "easy" },
-    { question: "Solve: x² - 9 = 0", options: ["x = 3", "x = ±3", "x = 9", "x = ±9"], correct: 1, explanation: "x² = 9, so x = ±3.", steps: ["Add 9: x² = 9", "Square root: x = ±√9", "Answer: x = ±3"], difficulty: "medium" },
-    { question: "What is the slope of y = 4x - 7?", options: ["4", "-7", "7", "-4"], correct: 0, explanation: "In y = mx + b form, m is the slope. m = 4.", steps: ["Identify form: y = mx + b", "m = 4, b = -7", "Slope = 4"], difficulty: "easy" },
-    { question: "Factor: x² + 5x + 6", options: ["(x+2)(x+3)", "(x+1)(x+6)", "(x+5)(x+1)", "(x-2)(x-3)"], correct: 0, explanation: "Find two numbers that multiply to 6 and add to 5: 2 and 3.", steps: ["Need: _ × _ = 6 and _ + _ = 5", "2 × 3 = 6, 2 + 3 = 5 ✓", "Factor: (x+2)(x+3)"], difficulty: "hard" },
-  ],
-  science: [
-    { question: "What is the chemical formula for water?", options: ["H2O", "CO2", "NaCl", "O2"], correct: 0, explanation: "Water is composed of 2 hydrogen atoms and 1 oxygen atom.", steps: ["Water = hydrogen + oxygen", "2 H atoms + 1 O atom", "Formula: H₂O"], difficulty: "easy" },
-    { question: "What force keeps planets in orbit?", options: ["Magnetic", "Gravity", "Friction", "Nuclear"], correct: 1, explanation: "Gravity is the force of attraction between masses.", steps: ["Planets orbit the sun", "A force must pull them inward", "That force is gravity"], difficulty: "easy" },
-    { question: "What organelle is the 'powerhouse of the cell'?", options: ["Nucleus", "Ribosome", "Mitochondria", "Golgi body"], correct: 2, explanation: "Mitochondria produce ATP, the cell's energy currency.", steps: ["Cells need energy (ATP)", "Mitochondria produce ATP", "Hence: 'powerhouse'"], difficulty: "easy" },
-    { question: "What is Newton's Second Law?", options: ["F = ma", "E = mc²", "V = IR", "P = IV"], correct: 0, explanation: "Force equals mass times acceleration.", steps: ["Force relates to mass and acceleration", "More mass or acceleration = more force", "F = ma"], difficulty: "medium" },
-    { question: "How many chromosomes do humans have?", options: ["23", "46", "48", "44"], correct: 1, explanation: "Humans have 23 pairs = 46 total chromosomes.", steps: ["Chromosomes come in pairs", "Humans have 23 pairs", "23 × 2 = 46 total"], difficulty: "medium" },
-  ],
-  english: [
-    { question: "Which is a proper noun?", options: ["dog", "Paris", "beautiful", "run"], correct: 1, explanation: "Paris is a proper noun — it's a specific place name.", steps: ["Proper nouns name specific things", "They are capitalized", "Paris = specific city"], difficulty: "easy" },
-    { question: "What is a synonym for 'happy'?", options: ["Sad", "Joyful", "Angry", "Tired"], correct: 1, explanation: "Joyful means the same as happy.", steps: ["Synonym = same meaning", "Happy = feeling good", "Joyful = also feeling good"], difficulty: "easy" },
-    { question: "Identify the verb: 'The cat quickly jumped.'", options: ["cat", "quickly", "jumped", "the"], correct: 2, explanation: "Jumped is the action word (verb) in this sentence.", steps: ["Verbs are action words", "'jumped' = the action", "The cat did the jumping"], difficulty: "easy" },
-    { question: "What literary device is: 'The wind whispered'?", options: ["Simile", "Metaphor", "Personification", "Alliteration"], correct: 2, explanation: "Giving human qualities to non-human things is personification.", steps: ["Wind can't actually whisper", "Whispering is a human action", "Human trait → non-human = personification"], difficulty: "medium" },
-    { question: "'Their', 'there', or 'they're': ___ going to the park.", options: ["Their", "There", "They're", "Theyre"], correct: 2, explanation: "They're = they are. 'They are going to the park.'", steps: ["Test by expanding contractions", "'They are going to the park' ✓", "They're = they are"], difficulty: "easy" },
-  ],
-  history: [
-    { question: "In what year did World War II end?", options: ["1943", "1944", "1945", "1946"], correct: 2, explanation: "WWII ended in 1945 with the surrender of Germany and Japan.", steps: ["Germany surrendered May 1945", "Japan surrendered August 1945", "War ended: 1945"], difficulty: "easy" },
-    { question: "Who was the first President of the United States?", options: ["Thomas Jefferson", "John Adams", "George Washington", "Ben Franklin"], correct: 2, explanation: "George Washington served as the first U.S. President from 1789-1797.", steps: ["The U.S. needed a first leader", "Washington led the Revolution", "Became 1st President in 1789"], difficulty: "easy" },
-    { question: "What ancient civilization built the pyramids?", options: ["Roman", "Greek", "Egyptian", "Mayan"], correct: 2, explanation: "The ancient Egyptians built the famous pyramids at Giza.", steps: ["Pyramids are in Egypt", "Built as tombs for pharaohs", "Ancient Egyptian civilization"], difficulty: "easy" },
-    { question: "The Renaissance began in which country?", options: ["France", "England", "Italy", "Spain"], correct: 2, explanation: "The Renaissance began in Italy in the 14th century.", steps: ["Renaissance = 'rebirth' of art & learning", "Started in Italian city-states", "Florence was a key center"], difficulty: "medium" },
-    { question: "What document starts with 'We the People'?", options: ["Declaration of Independence", "Bill of Rights", "U.S. Constitution", "Magna Carta"], correct: 2, explanation: "The U.S. Constitution's preamble begins with 'We the People.'", steps: ["'We the People' = famous opening", "It's the preamble", "Of the U.S. Constitution"], difficulty: "easy" },
-  ],
-};
-
-const ROADMAP_LEVELS = [
-  { id: 1, name: "Number Novice", icon: "🌱", type: "lesson", xpReward: 50 },
-  { id: 2, name: "Equation Explorer", icon: "🗺️", type: "lesson", xpReward: 50 },
-  { id: 3, name: "Quick Quiz", icon: "⚡", type: "challenge", xpReward: 75 },
-  { id: 4, name: "Shape Shifter", icon: "📐", type: "lesson", xpReward: 50 },
-  { id: 5, name: "Formula Fighter", icon: "⚔️", type: "lesson", xpReward: 50 },
-  { id: 6, name: "BOSS BATTLE", icon: "🐉", type: "boss", xpReward: 150 },
-  { id: 7, name: "Algebra Ace", icon: "🎯", type: "lesson", xpReward: 60 },
-  { id: 8, name: "Speed Round", icon: "🏃", type: "challenge", xpReward: 80 },
-  { id: 9, name: "Graph Guardian", icon: "📊", type: "lesson", xpReward: 60 },
-  { id: 10, name: "FINAL BOSS", icon: "👑", type: "boss", xpReward: 200 },
+const ROADMAP = [
+  { id: 1, name: "Foundations", icon: "📖", type: "lesson", done: true },
+  { id: 2, name: "Word Power", icon: "💬", type: "lesson", done: true },
+  { id: 3, name: "Quick Drill", icon: "⚡", type: "challenge", done: true },
+  { id: 4, name: "Algebra I", icon: "🔢", type: "lesson", done: false, current: true },
+  { id: 5, name: "Functions", icon: "📐", type: "lesson", done: false },
+  { id: 6, name: "BOSS", icon: "🐉", type: "boss", done: false },
 ];
 
-const ACHIEVEMENTS = [
-  { id: "first_win", icon: "🏆", name: "First Victory", desc: "Complete your first question", unlocked: true },
-  { id: "streak_3", icon: "🔥", name: "On Fire", desc: "3-day streak", unlocked: true },
-  { id: "streak_7", icon: "💎", name: "Diamond Streak", desc: "7-day streak", unlocked: false },
-  { id: "perfect", icon: "💯", name: "Perfectionist", desc: "100% on any quiz", unlocked: false },
-  { id: "speed", icon: "⚡", name: "Speed Demon", desc: "Complete test under 60s", unlocked: false },
-  { id: "lvl5", icon: "⭐", name: "Rising Star", desc: "Reach Level 5", unlocked: false },
-  { id: "lvl10", icon: "🌟", name: "Superstar", desc: "Reach Level 10", unlocked: false },
-  { id: "combo5", icon: "🎯", name: "Combo Master", desc: "5x combo streak", unlocked: false },
-  { id: "allsub", icon: "🎓", name: "Scholar", desc: "Study all 4 subjects", unlocked: false },
-  { id: "shop", icon: "🛒", name: "Shopper", desc: "Buy your first item", unlocked: false },
-  { id: "chat", icon: "💬", name: "Best Friends", desc: "Chat with Buddy 5 times", unlocked: false },
-  { id: "daily", icon: "📅", name: "Dedicated", desc: "Complete a daily challenge", unlocked: false },
-];
-
-const SHOP_ITEMS = [
-  { id: "5050", icon: "✂️", name: "50/50", desc: "Remove 2 wrong answers", price: 100, type: "powerup" },
-  { id: "freeze", icon: "❄️", name: "Time Freeze", desc: "Pause timer for 15s", price: 150, type: "powerup" },
-  { id: "hint", icon: "💡", name: "Hint", desc: "Get a hint for any question", price: 80, type: "powerup" },
-  { id: "xp2x", icon: "✨", name: "2x XP Boost", desc: "Double XP for 1 game", price: 200, type: "powerup" },
-  { id: "shield", icon: "🛡️", name: "Shield", desc: "Protect one heart", price: 120, type: "powerup" },
-  { id: "hat_wizard", icon: "🧙", name: "Wizard Hat", desc: "Mystical headwear", price: 300, type: "cosmetic" },
-  { id: "hat_crown", icon: "👑", name: "Royal Crown", desc: "Fit for a king", price: 500, type: "cosmetic" },
-  { id: "hat_astro", icon: "🚀", name: "Space Helmet", desc: "To infinity!", price: 400, type: "cosmetic" },
-  { id: "trail_stars", icon: "⭐", name: "Star Trail", desc: "Sparkle effect", price: 350, type: "cosmetic" },
-  { id: "trail_fire", icon: "🔥", name: "Fire Trail", desc: "Blazing effect", price: 350, type: "cosmetic" },
-];
-
-const LEADERBOARD = [
-  { name: "MathWiz99", xp: 4820, level: 12, avatar: "🦊" },
-  { name: "ScienceGirl", xp: 4350, level: 11, avatar: "🐱" },
-  { name: "StudyKing", xp: 3900, level: 10, avatar: "🐶" },
-  { name: "BrainPower", xp: 3200, level: 9, avatar: "🦉" },
-  { name: "QuizMaster", xp: 2800, level: 8, avatar: "🐸" },
-  { name: "SmartCookie", xp: 2400, level: 7, avatar: "🐼" },
-  { name: "AcePilot", xp: 2100, level: 6, avatar: "🦅" },
-];
-
-const AVATARS = [
-  { id: 0, emoji: "🦉", name: "Owlbert", color: "#845EF7" },
-  { id: 1, emoji: "🦊", name: "Foxley", color: "#FF922B" },
-  { id: 2, emoji: "🐱", name: "Whiskers", color: "#F06595" },
-  { id: 3, emoji: "🐶", name: "Barkley", color: "#4DABF7" },
-  { id: 4, emoji: "🐼", name: "Bamboo", color: "#00C9A7" },
-  { id: 5, emoji: "🦅", name: "Skyler", color: "#FFD93D" },
-  { id: 6, emoji: "🐸", name: "Ribbit", color: "#51CF66" },
-  { id: 7, emoji: "🦋", name: "Flutter", color: "#CC5DE8" },
-];
-
-const WEEKLY_STATS = [
-  { day: "Mon", xp: 120 }, { day: "Tue", xp: 85 }, { day: "Wed", xp: 200 },
-  { day: "Thu", xp: 150 }, { day: "Fri", xp: 0 }, { day: "Sat", xp: 180 }, { day: "Sun", xp: 95 },
-];
-const MONTHLY_PROGRESS = [
-  { week: "W1", score: 65 }, { week: "W2", score: 72 }, { week: "W3", score: 78 }, { week: "W4", score: 85 },
+const FLASH_QUESTIONS = [
+  { q: "If 3x − 7 = 14, what is 6x?", section: "Math", difficulty: "Easy" },
+  { q: "Which transition best fits: 'however' or 'furthermore'?", section: "R&W", difficulty: "Medium" },
+  { q: "Solve: x² − 9 = 0", section: "Math", difficulty: "Medium" },
 ];
 
 /* ═══════════════════════════════════════════════════
-   SOUND ENGINE
+   FLOATING PARTICLES
    ═══════════════════════════════════════════════════ */
-const Sounds = {
-  _ready: false,
-  async init() { if (this._ready) return; try { await Tone.start(); this._ready = true; } catch(e) {} },
-  correct() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"sine"}, envelope:{attack:0.01,decay:0.2,sustain:0,release:0.1} }).toDestination(); s.triggerAttackRelease("C5","8n",Tone.now()); s.triggerAttackRelease("E5","8n",Tone.now()+0.1); s.triggerAttackRelease("G5","8n",Tone.now()+0.2); setTimeout(()=>s.dispose(),1000); },
-  wrong() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"triangle"}, envelope:{attack:0.01,decay:0.3,sustain:0,release:0.1} }).toDestination(); s.triggerAttackRelease("E3","8n",Tone.now()); s.triggerAttackRelease("Eb3","8n",Tone.now()+0.15); setTimeout(()=>s.dispose(),1000); },
-  levelUp() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"sine"}, envelope:{attack:0.01,decay:0.3,sustain:0.1,release:0.3} }).toDestination(); ["C5","E5","G5","C6"].forEach((n,i)=>s.triggerAttackRelease(n,"16n",Tone.now()+i*0.12)); setTimeout(()=>s.dispose(),1500); },
-  click() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"sine"}, envelope:{attack:0.001,decay:0.05,sustain:0,release:0.05} }).toDestination(); s.triggerAttackRelease("A5","32n"); setTimeout(()=>s.dispose(),500); },
-  combo() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"square"}, envelope:{attack:0.01,decay:0.15,sustain:0,release:0.1}, volume:-10 }).toDestination(); ["E5","G5","B5","E6"].forEach((n,i)=>s.triggerAttackRelease(n,"32n",Tone.now()+i*0.06)); setTimeout(()=>s.dispose(),1000); },
-  purchase() { if (!this._ready) return; const s = new Tone.Synth({ oscillator:{type:"sine"}, envelope:{attack:0.01,decay:0.4,sustain:0,release:0.2} }).toDestination(); s.triggerAttackRelease("G5","16n",Tone.now()); s.triggerAttackRelease("C6","16n",Tone.now()+0.15); setTimeout(()=>s.dispose(),1000); },
-};
-
-/* ═══════════════════════════════════════════════════
-   MASCOT
-   ═══════════════════════════════════════════════════ */
-function BuddyMascot({ size = 80, expression = "happy", animate = false }) {
+function Particles() {
+  const pts = useRef(
+    Array.from({ length: 35 }, (_, i) => ({
+      id: i,
+      x: Math.random() * 100,
+      y: Math.random() * 100,
+      size: 1 + Math.random() * 2.5,
+      duration: 4 + Math.random() * 8,
+      delay: Math.random() * 5,
+      opacity: 0.1 + Math.random() * 0.4,
+    }))
+  ).current;
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" style={animate ? { animation: "mascotBounce 2s ease-in-out infinite" } : {}}>
-      <defs><radialGradient id="bodyG" cx="50%" cy="40%" r="60%"><stop offset="0%" stopColor="#00E5C4" /><stop offset="100%" stopColor="#00A88A" /></radialGradient></defs>
-      <ellipse cx="50" cy="62" rx="30" ry="28" fill="url(#bodyG)" />
-      <ellipse cx="50" cy="68" rx="20" ry="18" fill="#B2F5EA" opacity="0.6" />
-      <circle cx="50" cy="35" r="24" fill="url(#bodyG)" />
-      <circle cx="38" cy="30" r="10" fill="white" /><circle cx="62" cy="30" r="10" fill="white" />
-      <circle cx={expression==="happy"?40:expression==="excited"?41:38} cy="30" r="5" fill="#1A1A2E" />
-      <circle cx={expression==="happy"?64:expression==="excited"?65:62} cy="30" r="5" fill="#1A1A2E" />
-      <circle cx="41" cy="28" r="2" fill="white" /><circle cx="65" cy="28" r="2" fill="white" />
-      {expression==="happy"&&<path d="M 40 42 Q 50 52 60 42" stroke="#1A1A2E" strokeWidth="2.5" fill="none" strokeLinecap="round"/>}
-      {expression==="excited"&&<ellipse cx="50" cy="44" rx="7" ry="5" fill="#1A1A2E"/>}
-      {expression==="thinking"&&<path d="M 43 44 Q 50 40 57 44" stroke="#1A1A2E" strokeWidth="2" fill="none" strokeLinecap="round"/>}
-      {expression==="sad"&&<path d="M 42 46 Q 50 40 58 46" stroke="#1A1A2E" strokeWidth="2" fill="none" strokeLinecap="round"/>}
-      <polygon points="50,10 22,22 50,16 78,22" fill="#1A1A2E" />
-      <rect x="32" y="16" width="36" height="5" rx="2" fill="#1A1A2E" />
-      <line x1="73" y1="22" x2="78" y2="32" stroke="#1A1A2E" strokeWidth="2" /><circle cx="79" cy="33" r="3" fill={C.yellow} />
-      <ellipse cx="38" cy="90" rx="11" ry="5" fill={C.orange} /><ellipse cx="62" cy="90" rx="11" ry="5" fill={C.orange} />
-      <ellipse cx="18" cy="58" rx="8" ry="16" fill="#00B89A" transform="rotate(-15 18 58)" />
-      <ellipse cx="82" cy="58" rx="8" ry="16" fill="#00B89A" transform="rotate(15 82 58)" />
-      {expression==="excited"&&<><circle cx="28" cy="40" r="5" fill="#FF6B6B" opacity="0.3"/><circle cx="72" cy="40" r="5" fill="#FF6B6B" opacity="0.3"/></>}
-    </svg>
-  );
-}
-
-/* ═══════════════════════════════════════════════════
-   EFFECTS
-   ═══════════════════════════════════════════════════ */
-function Confetti({ active }) {
-  if (!active) return null;
-  const p = Array.from({length:40},(_,i)=>({ id:i, left:Math.random()*100, delay:Math.random()*0.6, color:[C.mint,C.coral,C.purple,C.yellow,C.orange,C.blue,C.pink][i%7], size:5+Math.random()*10, dur:1+Math.random()*2 }));
-  return <div style={{position:"fixed",inset:0,pointerEvents:"none",zIndex:9999}}>{p.map(x=><div key={x.id} style={{position:"absolute",left:`${x.left}%`,top:"-15px",width:x.size,height:x.size,borderRadius:x.id%3===0?"50%":"2px",backgroundColor:x.color,animation:`confettiFall ${x.dur}s ease-in ${x.delay}s forwards`}}/>)}</div>;
-}
-
-/* ═══════════════════════════════════════════════════
-   UI COMPONENTS
-   ═══════════════════════════════════════════════════ */
-function XPBar({ current, max, level }) {
-  const pct = Math.min((current/max)*100,100);
-  return (
-    <div style={{display:"flex",alignItems:"center",gap:8,width:"100%"}}>
-      <div style={{width:34,height:34,borderRadius:"50%",background:`linear-gradient(135deg, ${C.purple}, ${C.mint})`,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontWeight:800,fontSize:14,fontFamily:"'Fredoka', sans-serif",flexShrink:0,boxShadow:`0 2px 10px ${C.purple}40`}}>{level}</div>
-      <div style={{flex:1}}><div style={{height:12,borderRadius:10,background:"rgba(255,255,255,0.1)",overflow:"hidden"}}><div style={{height:"100%",width:`${pct}%`,borderRadius:10,background:`linear-gradient(90deg, ${C.mint}, ${C.yellow})`,transition:"width 0.8s cubic-bezier(0.4, 0, 0.2, 1)",boxShadow:`0 0 12px ${C.mint}40`}}/></div></div>
-      <span style={{fontSize:11,color:C.textDim,fontWeight:700,flexShrink:0}}>{current}/{max}</span>
-    </div>
-  );
-}
-
-function BottomNav({ active, onNavigate }) {
-  const tabs = [{id:"home",icon:"🏠",label:"Home"},{id:"roadmap",icon:"🗺️",label:"Journey"},{id:"leaderboard",icon:"🏆",label:"Ranks"},{id:"stats",icon:"📊",label:"Stats"},{id:"character",icon:"👤",label:"Profile"}];
-  return (
-    <div style={{display:"flex",justifyContent:"space-around",padding:"8px 0 12px",background:C.bgCard,borderTop:`1px solid ${C.bgLight}`}}>
-      {tabs.map(t=>(
-        <div key={t.id} onClick={()=>{Sounds.click();onNavigate(t.id);}} style={{textAlign:"center",cursor:"pointer",transition:"transform 0.15s"}} onMouseEnter={e=>e.currentTarget.style.transform="scale(1.1)"} onMouseLeave={e=>e.currentTarget.style.transform="scale(1)"}>
-          <div style={{fontSize:20,opacity:active===t.id?1:0.4,transition:"opacity 0.2s"}}>{t.icon}</div>
-          <div style={{fontSize:9,fontWeight:700,marginTop:2,color:active===t.id?C.mint:C.textDim}}>{t.label}</div>
-          {active===t.id&&<div style={{width:4,height:4,borderRadius:"50%",background:C.mint,margin:"3px auto 0",boxShadow:`0 0 6px ${C.mint}`}}/>}
-        </div>
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" }}>
+      {pts.map((p) => (
+        <div
+          key={p.id}
+          style={{
+            position: "absolute",
+            left: `${p.x}%`,
+            top: `${p.y}%`,
+            width: p.size,
+            height: p.size,
+            borderRadius: "50%",
+            background: "white",
+            opacity: p.opacity,
+            animation: `particleFloat ${p.duration}s ease-in-out ${p.delay}s infinite alternate`,
+          }}
+        />
       ))}
     </div>
   );
 }
 
-function Btn({ children, color=C.mint, onClick, small=false }) {
-  return <div onClick={()=>{Sounds.click();onClick?.();}} style={{background:`linear-gradient(135deg, ${color}, ${color}CC)`,color:"white",textAlign:"center",padding:small?"10px 20px":"14px 0",borderRadius:50,fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:small?13:16,cursor:"pointer",boxShadow:`0 4px 16px ${color}40`,transition:"transform 0.15s",display:small?"inline-block":"block"}} onMouseEnter={e=>e.currentTarget.style.transform="scale(1.03)"} onMouseLeave={e=>e.currentTarget.style.transform="scale(1)"}>{children}</div>;
+function BuddyMascotIcon({ size = 40 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100">
+      <defs>
+        <radialGradient id="hudBuddyBody" cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stopColor="#00E5C4" />
+          <stop offset="100%" stopColor="#00A88A" />
+        </radialGradient>
+      </defs>
+      <ellipse cx="50" cy="62" rx="30" ry="28" fill="url(#hudBuddyBody)" />
+      <circle cx="50" cy="35" r="24" fill="url(#hudBuddyBody)" />
+      <circle cx="38" cy="30" r="10" fill="white" />
+      <circle cx="62" cy="30" r="10" fill="white" />
+      <circle cx="40" cy="30" r="5" fill="#1A1A2E" />
+      <circle cx="64" cy="30" r="5" fill="#1A1A2E" />
+      <circle cx="41" cy="28" r="2" fill="white" />
+      <circle cx="65" cy="28" r="2" fill="white" />
+      <path d="M 40 42 Q 50 52 60 42" stroke="#1A1A2E" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      <polygon points="50,10 22,22 50,16 78,22" fill="#1A1A2E" />
+      <rect x="32" y="16" width="36" height="5" rx="2" fill="#1A1A2E" />
+    </svg>
+  );
 }
 
 /* ═══════════════════════════════════════════════════
-   MAIN APP
+   XP BAR
    ═══════════════════════════════════════════════════ */
-export default function StudyBuddy() {
-  const [screen, setScreen] = useState("splash");
-  const [questions, setQuestions] = useState(SAMPLE_QUESTIONS.math);
-  const [selectedMode, setSelectedMode] = useState(null);
-  const [currentQ, setCurrentQ] = useState(0);
-  const [xp, setXP] = useState(120);
-  const [totalXP, setTotalXP] = useState(1250);
-  const [level, setLevel] = useState(4);
-  const [streak] = useState(3);
-  const [coins, setCoins] = useState(580);
-  const [score, setScore] = useState(0);
-  const [answered, setAnswered] = useState(null);
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [studyStep, setStudyStep] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(null);
-  const [avatar, setAvatar] = useState(AVATARS[0]);
-  const [xpGain, setXpGain] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [loadingMsg, setLoadingMsg] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [hearts, setHearts] = useState(5);
-  const [combo, setCombo] = useState(0);
-  const [maxCombo, setMaxCombo] = useState(0);
-  const [inventory, setInventory] = useState({"5050":1,freeze:0,hint:1,xp2x:0,shield:0});
-  const [ownedCosmetics, setOwnedCosmetics] = useState([]);
-  const [equippedHat, setEquippedHat] = useState(null);
-  const [equippedTrail, setEquippedTrail] = useState(null);
-  const [roadmapProgress] = useState(3);
-  const [shopTab, setShopTab] = useState("powerup");
-  const [chatMessages, setChatMessages] = useState([{role:"buddy",text:"Hey there! 👋 I'm Buddy, your study companion! Ask me anything about your homework or just say hi!"}]);
-  const [chatInput, setChatInput] = useState("");
-  const [chatLoading, setChatLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState("home");
-  const [usedPowerups, setUsedPowerups] = useState({});
-  const [xpBoost, setXpBoost] = useState(false);
-  const [dailyComplete, setDailyComplete] = useState(false);
-  const [showAchievement, setShowAchievement] = useState(null);
-  const [hiddenOptions, setHiddenOptions] = useState([]);
-  const [showHint, setShowHint] = useState(false);
-  const [frozen, setFrozen] = useState(false);
-  const timerRef = useRef(null);
-  const fileInputRef = useRef(null);
-  const chatEndRef = useRef(null);
-
-  const xpForLevel = level * 200;
-
-  useEffect(() => { if (screen==="splash") { const t=setTimeout(()=>nav("home"),2800); return ()=>clearTimeout(t); } }, [screen]);
-  useEffect(() => { if (selectedMode==="test"&&screen==="play"&&timeLeft>0&&!frozen) { timerRef.current=setTimeout(()=>setTimeLeft(t=>t-1),1000); return ()=>clearTimeout(timerRef.current); } if (timeLeft===0&&selectedMode==="test") nav("results"); }, [timeLeft,selectedMode,screen,frozen]);
-  useEffect(() => { chatEndRef.current?.scrollIntoView({behavior:"smooth"}); }, [chatMessages]);
-
-  const nav = (to) => {
-    setScreen(to);
-    if (["home","roadmap","leaderboard","stats","character"].includes(to)) setActiveTab(to);
-  };
-
-  const addXP = useCallback((amount) => {
-    const amt = xpBoost ? amount*2 : amount;
-    setXpGain(`+${amt} XP`);
-    setTimeout(()=>setXpGain(null),1200);
-    const newXP = xp + amt;
-    if (newXP >= xpForLevel) { setXP(newXP-xpForLevel); setLevel(l=>l+1); setShowConfetti(true); Sounds.levelUp(); setTimeout(()=>setShowConfetti(false),3000); }
-    else setXP(newXP);
-    setTotalXP(t=>t+amt);
-  }, [xp, xpForLevel, xpBoost]);
-
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    setFileName(file.name); setLoading(true);
-    const msgs=["📄 Reading your homework...","🧠 Buddy is understanding the problems...","✨ Creating your study experience...","🎮 Gamifying your questions..."];
-    let i=0; setLoadingMsg(msgs[0]);
-    const iv=setInterval(()=>{i++;if(i<msgs.length)setLoadingMsg(msgs[i]);},1400);
-    try {
-      const base64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});
-      const isPDF=file.type==="application/pdf"; const isImage=file.type.startsWith("image/");
-      const cb=isPDF?{type:"document",source:{type:"base64",media_type:"application/pdf",data:base64}}:isImage?{type:"image",source:{type:"base64",media_type:file.type,data:base64}}:{type:"text",text:atob(base64)};
-      const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:4000,messages:[{role:"user",content:[cb,{type:"text",text:`Extract all questions from this homework. Return ONLY valid JSON array (no markdown):
-[{"question":"text","options":["A","B","C","D"],"correct":0,"explanation":"why","steps":["step1","step2","step3"],"difficulty":"easy|medium|hard"}]
-Generate 4 plausible options, clear explanations, and 3-5 step solutions. Return 3+ questions. ONLY JSON.`}]}]})});
-      const data=await resp.json();const text=data.content.map(c=>c.text||"").join("").replace(/```json|```/g,"").trim();
-      const parsed=JSON.parse(text);if(Array.isArray(parsed)&&parsed.length>0&&parsed[0].question)setQuestions(parsed);
-    } catch(err){ console.log("Using sample questions:",err); }
-    clearInterval(iv); setLoading(false); nav("modeSelect");
-  };
-
-  const usePowerup = (id) => {
-    if(inventory[id]<=0||usedPowerups[id])return;
-    setInventory(inv=>({...inv,[id]:inv[id]-1})); setUsedPowerups(u=>({...u,[id]:true})); Sounds.purchase();
-    if(id==="5050"){const q=questions[currentQ];const wrong=q.options.map((_,i)=>i).filter(i=>i!==q.correct);setHiddenOptions(wrong.sort(()=>Math.random()-0.5).slice(0,2));}
-    if(id==="freeze"){setFrozen(true);setTimeout(()=>setFrozen(false),15000);}
-    if(id==="hint")setShowHint(true);
-    if(id==="xp2x")setXpBoost(true);
-  };
-
-  const handleAnswer = (idx) => {
-    if(answered!==null)return; Sounds.init(); setAnswered(idx);
-    const correct=idx===questions[currentQ].correct;
-    if(correct){Sounds.correct();setScore(s=>s+1);const nc=combo+1;setCombo(nc);if(nc>maxCombo)setMaxCombo(nc);if(nc>=2)Sounds.combo();addXP(25+Math.min(nc-1,4)*5);setCoins(c=>c+10+(nc>=3?5:0));if(selectedMode==="adventure"){setShowConfetti(true);setTimeout(()=>setShowConfetti(false),2000);}}
-    else{Sounds.wrong();setCombo(0);if(selectedMode==="adventure")setHearts(h=>Math.max(0,h-1));}
-  };
-
-  const nextQuestion = () => {
-    if(currentQ+1>=questions.length){nav("results");}
-    else{setCurrentQ(c=>c+1);setAnswered(null);setStudyStep(0);setHiddenOptions([]);setShowHint(false);setUsedPowerups(u=>({...u,"5050":false,hint:false}));}
-  };
-
-  const startMode = (mode) => {
-    Sounds.init();setSelectedMode(mode);setCurrentQ(0);setScore(0);setAnswered(null);setStudyStep(0);setHearts(5);setCombo(0);setMaxCombo(0);setUsedPowerups({});setHiddenOptions([]);setShowHint(false);setXpBoost(false);setFrozen(false);
-    if(mode==="test")setTimeLeft(questions.length*30);nav("play");
-  };
-
-  const goHome = () => {nav("home");setSelectedMode(null);setActiveTab("home");};
-  const formatTime = (s) => `${Math.floor(s/60)}:${(s%60).toString().padStart(2,"0")}`;
-
-  const sendChat = async () => {
-    if(!chatInput.trim())return;const userMsg=chatInput.trim();setChatInput("");
-    setChatMessages(msgs=>[...msgs,{role:"user",text:userMsg}]);setChatLoading(true);
-    try{
-      const resp=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:"You are Buddy, a friendly AI study tutor mascot for kids (ages 8-17). You're enthusiastic, encouraging, and explain things simply. Use emojis. Keep responses short (2-3 sentences). Always be positive!",messages:chatMessages.filter(m=>m.role!=="buddy").map(m=>({role:m.role==="buddy"?"assistant":m.role,content:m.text})).concat([{role:"user",content:userMsg}])})});
-      const data=await resp.json();const reply=data.content.map(c=>c.text||"").join("");
-      setChatMessages(msgs=>[...msgs,{role:"buddy",text:reply}]);
-    }catch{setChatMessages(msgs=>[...msgs,{role:"buddy",text:"Oops! Try again in a sec! 🤔"}]);}
-    setChatLoading(false);
-  };
-
-  /* ═════════ SCREENS ═════════ */
-
-  const renderSplash = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:`linear-gradient(180deg, ${C.bg} 0%, #1A0F3C 100%)`,position:"relative",overflow:"hidden"}}>
-      {Array.from({length:20},(_,i)=><div key={i} style={{position:"absolute",width:3,height:3,borderRadius:"50%",background:"white",left:`${Math.random()*100}%`,top:`${Math.random()*100}%`,opacity:0.3+Math.random()*0.5,animation:`pulse ${1+Math.random()*2}s ease-in-out ${Math.random()}s infinite`}}/>)}
-      <div style={{animation:"popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards",position:"relative"}}>
-        <BuddyMascot size={130} expression="excited" animate />
-        <div style={{position:"absolute",top:-5,right:-5,fontSize:24,animation:"pulse 1s infinite"}}>✨</div>
+function XPBar({ current, max, level }) {
+  const pct = Math.min((current / max) * 100, 100);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%" }}>
+      <div
+        style={{
+          width: 32, height: 32, borderRadius: 10,
+          background: `linear-gradient(135deg, ${C.purple}, ${C.mint})`,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          color: "white", fontWeight: 800, fontSize: 13,
+          fontFamily: "'Fredoka', sans-serif", flexShrink: 0,
+          boxShadow: `0 2px 10px ${C.purple}50, inset 0 1px 0 rgba(255,255,255,0.25)`,
+          border: "1.5px solid rgba(255,255,255,0.15)",
+        }}
+      >
+        {level}
       </div>
-      <h1 style={{fontFamily:"'Fredoka', sans-serif",fontSize:40,fontWeight:700,color:"white",marginTop:16,animation:"slideUp 0.8s ease 0.3s both",letterSpacing:-1}}>StudyBuddy</h1>
-      <p style={{color:C.textDim,fontSize:15,fontWeight:600,animation:"slideUp 0.8s ease 0.5s both"}}>Learning made fun! 🎮✨</p>
-      <div style={{marginTop:40,width:44,height:44,border:`3px solid ${C.bgLight}`,borderTopColor:C.mint,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
-    </div>
-  );
-
-  const renderHome = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{background:`linear-gradient(135deg, ${C.bgCard}, ${C.bgLight})`,padding:"18px 20px 26px",borderRadius:"0 0 28px 28px",position:"relative",overflow:"hidden"}}>
-        <div style={{position:"absolute",top:-40,right:-40,width:140,height:140,borderRadius:"50%",background:`${C.mint}08`}}/>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-          <div><p style={{fontSize:12,color:C.textDim,fontWeight:600}}>Welcome back!</p><h2 style={{fontFamily:"'Fredoka', sans-serif",fontSize:22,fontWeight:700,color:"white"}}>Student 🎓</h2></div>
-          <div style={{display:"flex",alignItems:"center",gap:10}}>
-            <div style={{background:C.bgLight,borderRadius:50,padding:"5px 12px",display:"flex",alignItems:"center",gap:4}}><span style={{fontSize:14}}>🪙</span><span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:14,color:C.yellow}}>{coins}</span></div>
-            <div onClick={()=>nav("character")} style={{cursor:"pointer",width:46,height:46,borderRadius:"50%",background:avatar.color,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,boxShadow:`0 2px 12px ${avatar.color}40`,border:"2px solid rgba(255,255,255,0.2)"}}>{avatar.emoji}</div>
+      <div style={{ flex: 1 }}>
+        <div
+          style={{
+            height: 10, borderRadius: 8,
+            background: "rgba(255,255,255,0.06)",
+            overflow: "hidden",
+            border: "1px solid rgba(255,255,255,0.04)",
+          }}
+        >
+          <div
+            style={{
+              height: "100%", width: `${pct}%`, borderRadius: 8,
+              background: `linear-gradient(90deg, ${C.purple}, ${C.mint}, ${C.yellow})`,
+              transition: "width 1s cubic-bezier(0.4, 0, 0.2, 1)",
+              boxShadow: `0 0 14px ${C.mint}40`,
+              position: "relative",
+            }}
+          >
+            <div style={{
+              position: "absolute", inset: 0, borderRadius: 8,
+              background: "linear-gradient(180deg, rgba(255,255,255,0.35) 0%, transparent 55%)",
+            }} />
           </div>
         </div>
-        <div style={{marginTop:14}}><XPBar current={xp} max={xpForLevel} level={level}/></div>
       </div>
-
-      <div style={{flex:1,overflow:"auto",padding:"14px 16px 0"}}>
-        <div style={{display:"flex",gap:8,marginBottom:14,animation:"slideUp 0.4s ease 0.1s both"}}>
-          {[{icon:"🔥",val:`${streak} days`,label:"Streak"},{icon:"⭐",val:totalXP,label:"Total XP"},{icon:"🎯",val:`${maxCombo}x`,label:"Best Combo"}].map((s,i)=>(
-            <div key={i} style={{flex:1,background:C.bgCard,borderRadius:16,padding:"10px 6px",textAlign:"center",border:`1px solid ${C.bgLight}`}}>
-              <div style={{fontSize:18}}>{s.icon}</div><div style={{fontSize:15,fontWeight:800,color:"white",fontFamily:"'Fredoka', sans-serif"}}>{s.val}</div><div style={{fontSize:9,color:C.textDim,fontWeight:600}}>{s.label}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Daily Challenge */}
-        <div onClick={()=>{if(!dailyComplete){setDailyComplete(true);addXP(50);setCoins(c=>c+50);setShowAchievement({icon:"📅",name:"Daily Done!"});setTimeout(()=>setShowAchievement(null),2000);}}}
-          style={{background:dailyComplete?C.bgCard:`linear-gradient(135deg, ${C.yellow}22, ${C.orange}22)`,borderRadius:16,padding:"14px 18px",marginBottom:14,cursor:dailyComplete?"default":"pointer",border:dailyComplete?`1px solid ${C.bgLight}`:`1px solid ${C.yellow}44`,animation:"slideUp 0.4s ease 0.15s both",display:"flex",alignItems:"center",gap:14}}>
-          <div style={{fontSize:28}}>{dailyComplete?"✅":"🎯"}</div>
-          <div style={{flex:1}}><h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:dailyComplete?C.textDim:C.yellow,fontWeight:700}}>{dailyComplete?"Daily Challenge Complete!":"Daily Challenge"}</h4><p style={{fontSize:11,color:C.textDim}}>{dailyComplete?"+50 XP, +50 coins earned!":"Tap to claim +50 XP & 50 coins!"}</p></div>
-          {!dailyComplete&&<div style={{background:C.yellow,borderRadius:8,padding:"4px 10px",fontSize:11,fontWeight:800,color:C.bg}}>CLAIM</div>}
-        </div>
-
-        {/* Quick Actions */}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14,animation:"slideUp 0.4s ease 0.2s both"}}>
-          {[{icon:"🛒",label:"Shop",screen:"shop",color:C.pink},{icon:"💬",label:"Chat with Buddy",screen:"chat",color:C.blue},{icon:"🏅",label:"Achievements",screen:"achievements",color:C.yellow},{icon:"🗺️",label:"Journey Map",screen:"roadmap",color:C.purple}].map((a,i)=>(
-            <div key={i} onClick={()=>nav(a.screen)} style={{background:C.bgCard,borderRadius:16,padding:"14px",cursor:"pointer",border:`1px solid ${C.bgLight}`,transition:"transform 0.15s, border-color 0.2s",display:"flex",alignItems:"center",gap:10}}
-              onMouseEnter={e=>{e.currentTarget.style.transform="scale(1.03)";e.currentTarget.style.borderColor=a.color+"60";}}
-              onMouseLeave={e=>{e.currentTarget.style.transform="scale(1)";e.currentTarget.style.borderColor=C.bgLight;}}>
-              <div style={{fontSize:24}}>{a.icon}</div><span style={{fontFamily:"'Fredoka', sans-serif",fontSize:13,fontWeight:700,color:"white"}}>{a.label}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Upload */}
-        <div onClick={()=>fileInputRef.current?.click()} style={{background:C.bgCard,borderRadius:20,padding:22,textAlign:"center",cursor:"pointer",border:`2px dashed ${C.mint}44`,transition:"border-color 0.3s",marginBottom:14,animation:"slideUp 0.4s ease 0.25s both"}}
-          onMouseEnter={e=>e.currentTarget.style.borderColor=C.mint} onMouseLeave={e=>e.currentTarget.style.borderColor=C.mint+"44"}>
-          <div style={{fontSize:40,marginBottom:6}}>📚</div>
-          <h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:16,color:"white",marginBottom:4}}>Upload Homework</h3>
-          <p style={{fontSize:12,color:C.textDim}}>PDF, photo, or document</p>
-          <div style={{marginTop:12,display:"inline-block",background:`linear-gradient(135deg, ${C.mint}, ${C.mintDk})`,color:"white",padding:"9px 26px",borderRadius:50,fontWeight:700,fontSize:13}}>Choose File</div>
-          <input ref={fileInputRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.txt" style={{display:"none"}} onChange={handleFileUpload}/>
-        </div>
-
-        {/* Subjects */}
-        <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10,animation:"slideUp 0.4s ease 0.3s both"}}>Quick Play by Subject</h4>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:20,animation:"slideUp 0.4s ease 0.3s both"}}>
-          {SUBJECTS.map(s=>(
-            <div key={s.id} onClick={()=>{setQuestions(SAMPLE_QUESTIONS[s.id]);setFileName(`${s.name} Practice`);nav("modeSelect");}}
-              style={{background:s.gradient,borderRadius:16,padding:"16px",cursor:"pointer",transition:"transform 0.15s",boxShadow:`0 4px 16px ${s.color}30`}}
-              onMouseEnter={e=>e.currentTarget.style.transform="scale(1.04)"} onMouseLeave={e=>e.currentTarget.style.transform="scale(1)"}>
-              <div style={{fontSize:28,marginBottom:4}}>{s.icon}</div>
-              <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:15,color:"white",fontWeight:700}}>{s.name}</h4>
-              <p style={{fontSize:10,color:"rgba(255,255,255,0.7)"}}>{SAMPLE_QUESTIONS[s.id].length} questions</p>
-            </div>
-          ))}
-        </div>
-      </div>
-      <BottomNav active="home" onNavigate={nav}/>
+      <span style={{ fontSize: 10, color: C.textMid, fontWeight: 700, flexShrink: 0, fontFamily: "'Fredoka', sans-serif" }}>
+        {current}/{max}
+      </span>
     </div>
   );
+}
 
-  const renderLoading = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:C.bg,padding:40}}>
-      <BuddyMascot size={100} expression="thinking" animate/>
-      <div style={{marginTop:20,width:50,height:50,borderRadius:"50%",border:`3px solid ${C.bgLight}`,borderTopColor:C.mint,animation:"spin 0.8s linear infinite"}}/>
-      <p style={{marginTop:16,fontFamily:"'Fredoka', sans-serif",fontSize:18,color:"white",textAlign:"center"}}>{loadingMsg}</p>
-      <p style={{fontSize:12,color:C.textDim,marginTop:6}}>{fileName}</p>
-    </div>
-  );
-
-  const renderModeSelect = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg,padding:20}}>
-      <div onClick={goHome} style={{cursor:"pointer",fontSize:13,color:C.textDim,fontWeight:700,marginBottom:8}}>← Back</div>
-      <div style={{textAlign:"center",marginBottom:8}}><BuddyMascot size={65} expression="excited"/></div>
-      <h2 style={{fontFamily:"'Fredoka', sans-serif",fontSize:22,textAlign:"center",color:"white",marginBottom:4}}>Choose Your Path!</h2>
-      <p style={{textAlign:"center",fontSize:12,color:C.textDim,marginBottom:20}}>{questions.length} questions from <strong style={{color:C.mint}}>{fileName}</strong></p>
-      <div style={{display:"flex",flexDirection:"column",gap:14,flex:1,justifyContent:"center"}}>
-        {[
-          {mode:"adventure",icon:"⚔️",title:"Adventure Mode",desc:"Hearts, combos, and XP!",color:C.mint,gradient:`linear-gradient(135deg, ${C.mint}, #00E5C4)`},
-          {mode:"study",icon:"📖",title:"Study Mode",desc:"Step-by-step breakdowns.",color:C.purple,gradient:`linear-gradient(135deg, ${C.purple}, #A78BFA)`},
-          {mode:"test",icon:"⏱️",title:"Test Mode",desc:"Timed challenge — use power-ups!",color:C.coral,gradient:`linear-gradient(135deg, ${C.coral}, #FF8A8A)`},
-        ].map((m,i)=>(
-          <div key={m.mode} onClick={()=>startMode(m.mode)} style={{background:m.gradient,borderRadius:20,padding:"20px",cursor:"pointer",display:"flex",alignItems:"center",gap:16,color:"white",transition:"transform 0.2s",animation:`slideIn 0.4s ease ${i*0.1}s both`,boxShadow:`0 4px 24px ${m.color}35`}}
-            onMouseEnter={e=>e.currentTarget.style.transform="scale(1.03)"} onMouseLeave={e=>e.currentTarget.style.transform="scale(1)"}>
-            <div style={{width:50,height:50,borderRadius:16,background:"rgba(255,255,255,0.2)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,flexShrink:0}}>{m.icon}</div>
-            <div><h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,fontWeight:700,marginBottom:2}}>{m.title}</h3><p style={{fontSize:12,opacity:0.85}}>{m.desc}</p></div>
+/* ═══════════════════════════════════════════════════
+   BOTTOM NAV
+   ═══════════════════════════════════════════════════ */
+function BottomNav({ active, onTap }) {
+  const tabs = [
+    { id: "buddy", icon: "💬", label: "Buddy" },
+    { id: "home", icon: "🏠", label: "Home" },
+    { id: "friends", icon: "👥", label: "Friends" },
+  ];
+  return (
+    <div
+      style={{
+        display: "flex", justifyContent: "space-around",
+        padding: "6px 0 18px",
+        background: "rgba(7,9,24,0.96)",
+        backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+        borderTop: "1px solid rgba(255,255,255,0.04)",
+        position: "relative",
+      }}
+    >
+      <div style={{
+        position: "absolute", top: 0, left: "15%", right: "15%", height: 1,
+        background: `linear-gradient(90deg, transparent, ${C.mint}25, transparent)`,
+      }} />
+      {tabs.map((t) => {
+        const isActive = active === t.id;
+        return (
+          <div
+            key={t.id}
+            onClick={() => onTap(t.id)}
+            style={{
+              textAlign: "center", cursor: "pointer", padding: "6px 16px",
+              transition: "transform 0.15s",
+            }}
+          >
+            <div style={{
+              fontSize: 22, transition: "all 0.25s",
+              opacity: isActive ? 1 : 0.35,
+              filter: isActive ? `drop-shadow(0 0 10px ${C.mint})` : "none",
+              transform: isActive ? "scale(1.15)" : "scale(1)",
+            }}>{t.icon}</div>
+            <div style={{
+              fontSize: 9, fontWeight: 800, marginTop: 3,
+              color: isActive ? C.mint : C.textDim,
+              letterSpacing: 0.8, textTransform: "uppercase",
+            }}>{t.label}</div>
+            {isActive && (
+              <div style={{
+                width: 18, height: 3, borderRadius: 3, background: C.mint,
+                margin: "4px auto 0",
+                boxShadow: `0 0 12px ${C.mint}, 0 0 4px ${C.mint}`,
+              }} />
+            )}
           </div>
-        ))}
+        );
+      })}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════
+   FLASH NOTIFICATION (iOS-style)
+   ═══════════════════════════════════════════════════ */
+function FlashNotification({ visible, question, timeLeft, onTap, onDismiss }) {
+  if (!visible) return null;
+  const mins = Math.floor(timeLeft / 60);
+  const secs = timeLeft % 60;
+  const urgent = timeLeft < 120;
+
+  return (
+    <div
+      style={{
+        position: "absolute", top: 8, left: 16, right: 16, zIndex: 100,
+        animation: "notifDrop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1)",
+      }}
+    >
+      <div
+        onClick={onTap}
+        style={{
+          background: "rgba(15,18,48,0.92)",
+          backdropFilter: "blur(30px)", WebkitBackdropFilter: "blur(30px)",
+          borderRadius: 18, padding: "10px 12px",
+          border: `1px solid ${urgent ? C.coral + "50" : C.mint + "35"}`,
+          boxShadow: `
+            0 12px 48px rgba(0,0,0,0.6),
+            0 0 40px ${urgent ? C.coral + "15" : C.mint + "12"},
+            inset 0 1px 0 rgba(255,255,255,0.08)
+          `,
+          cursor: "pointer",
+          display: "flex", alignItems: "center", gap: 10,
+          position: "relative", overflow: "hidden",
+        }}
+      >
+        {/* Shimmer */}
+        <div style={{
+          position: "absolute", top: 0, left: "-100%", width: "50%", height: "100%",
+          background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.04), transparent)",
+          animation: "shimmer 3s ease-in-out infinite",
+        }} />
+
+        {/* Icon */}
+        <div style={{
+          width: 38, height: 38, borderRadius: 12, flexShrink: 0,
+          background: `linear-gradient(135deg, ${C.mint}, ${C.mintDk})`,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 18,
+          boxShadow: `0 4px 14px rgba(0,201,167,0.3), inset 0 1px 0 rgba(255,255,255,0.2)`,
+          border: "1px solid rgba(255,255,255,0.12)",
+          position: "relative",
+        }}>
+          ⚡
+          <div style={{
+            position: "absolute", inset: -2, borderRadius: 14,
+            border: `2px solid ${C.mint}40`,
+            animation: "notifPulseRing 2s ease-out infinite",
+          }} />
+        </div>
+
+        {/* Content */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{
+              fontFamily: "'Fredoka', sans-serif", fontSize: 13, fontWeight: 700,
+              color: "white",
+            }}>Flash Mission</span>
+            <div style={{
+              width: 6, height: 6, borderRadius: "50%",
+              background: urgent ? C.coral : C.mint,
+              boxShadow: `0 0 8px ${urgent ? C.coral : C.mint}`,
+              animation: "blink 1.2s ease-in-out infinite",
+            }} />
+          </div>
+          <p style={{ fontSize: 10, color: C.textMid, marginTop: 2, lineHeight: 1.2 }}>
+            {question?.section} · {question?.difficulty} — Tap to solve
+          </p>
+        </div>
+
+        {/* Timer */}
+        <div style={{ textAlign: "center", flexShrink: 0 }}>
+          <div style={{
+            fontFamily: "'Fredoka', sans-serif", fontSize: 16, fontWeight: 700,
+            color: urgent ? C.coral : C.mint,
+            textShadow: `0 0 12px ${urgent ? C.coral + "60" : C.mint + "40"}`,
+            lineHeight: 1,
+          }}>
+            {mins}:{secs.toString().padStart(2, "0")}
+          </div>
+          <div style={{
+            fontSize: 7, color: C.textDim, fontWeight: 800,
+            letterSpacing: 0.8, marginTop: 2,
+          }}>REMAINING</div>
+        </div>
+
+        {/* Dismiss */}
+        <div
+          onClick={(e) => { e.stopPropagation(); onDismiss(); }}
+          style={{
+            position: "absolute", top: 6, right: 8,
+            width: 18, height: 18, borderRadius: "50%",
+            background: "rgba(255,255,255,0.06)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontSize: 9, color: C.textDim, cursor: "pointer",
+          }}
+        >✕</div>
       </div>
     </div>
   );
+}
 
-  const renderPowerupBar = () => {
-    const avail=Object.entries(inventory).filter(([k,c])=>c>0&&!usedPowerups[k]);
-    if(!avail.length)return null;
-    const icons={"5050":"✂️",freeze:"❄️",hint:"💡",xp2x:"✨",shield:"🛡️"};
-    return <div style={{display:"flex",gap:6,padding:"6px 18px",overflowX:"auto"}}>{avail.map(([id,count])=>(
-      <div key={id} onClick={()=>usePowerup(id)} style={{background:C.bgLight,borderRadius:10,padding:"6px 12px",cursor:"pointer",display:"flex",alignItems:"center",gap:4,border:`1px solid ${C.bgLight}`,transition:"border-color 0.2s",flexShrink:0}}
-        onMouseEnter={e=>e.currentTarget.style.borderColor=C.yellow} onMouseLeave={e=>e.currentTarget.style.borderColor=C.bgLight}>
-        <span style={{fontSize:16}}>{icons[id]}</span><span style={{fontSize:10,fontWeight:700,color:C.textDim}}>×{count}</span>
+/* ═══════════════════════════════════════════════════
+   GLASS CARD
+   ═══════════════════════════════════════════════════ */
+function Glass({ children, style = {}, glow, onClick, animate }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: "rgba(15,18,48,0.65)",
+        backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
+        borderRadius: 20,
+        border: "1px solid rgba(255,255,255,0.06)",
+        boxShadow: glow
+          ? `0 8px 32px rgba(0,0,0,0.35), 0 0 24px ${glow}`
+          : "0 8px 32px rgba(0,0,0,0.35)",
+        position: "relative", overflow: "hidden",
+        cursor: onClick ? "pointer" : "default",
+        transition: "transform 0.2s, box-shadow 0.25s",
+        animation: animate || "none",
+        ...style,
+      }}
+    >
+      {/* Top highlight */}
+      <div style={{
+        position: "absolute", top: 0, left: 0, right: 0, height: "50%",
+        background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, transparent 100%)",
+        pointerEvents: "none", borderRadius: "20px 20px 0 0",
+      }} />
+      <div style={{ position: "relative", zIndex: 1 }}>{children}</div>
+    </div>
+  );
+}
+
+function SplashScreen() {
+  return (
+    <div
+      style={{
+        width: "100%",
+        maxWidth: 430,
+        minHeight: "100dvh",
+        height: "100dvh",
+        margin: "0 auto",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        background: `linear-gradient(180deg, ${C.bg} 0%, #1A0F3C 100%)`,
+        position: "relative",
+        overflow: "hidden",
+        padding: "24px",
+      }}
+    >
+      <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+        <div style={{
+          position: "absolute", top: "-10%", left: "-20%", width: "80%", height: "40%",
+          background: `radial-gradient(ellipse, ${C.purple}16, transparent 60%)`,
+          filter: "blur(48px)",
+        }} />
+        <div style={{
+          position: "absolute", bottom: "6%", right: "-20%", width: "75%", height: "35%",
+          background: `radial-gradient(ellipse, ${C.mint}14, transparent 60%)`,
+          filter: "blur(48px)",
+        }} />
+        <Particles />
       </div>
-    ))}</div>;
+
+      <div style={{ position: "relative", animation: "popIn 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards" }}>
+        <div
+          style={{
+            width: 132,
+            height: 132,
+            borderRadius: 36,
+            background: `linear-gradient(135deg, ${C.mint}, ${C.mintDk})`,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            boxShadow: `0 20px 60px ${C.mint}30, inset 0 1px 0 rgba(255,255,255,0.22)`,
+            border: "1px solid rgba(255,255,255,0.12)",
+          }}
+        >
+          <BuddyMascotIcon size={98} />
+        </div>
+        <div style={{ position: "absolute", top: -8, right: -8, fontSize: 24, animation: "pulse 1s infinite" }}>✨</div>
+      </div>
+
+      <h1
+        style={{
+          fontFamily: "'Fredoka', sans-serif",
+          fontSize: 40,
+          fontWeight: 700,
+          color: "white",
+          marginTop: 18,
+          letterSpacing: -1,
+          animation: "fadeSlideUp 0.8s ease 0.2s both",
+        }}
+      >
+        StudyBuddy
+      </h1>
+      <p
+        style={{
+          color: C.textMid,
+          fontSize: 15,
+          fontWeight: 700,
+          marginTop: 8,
+          textAlign: "center",
+          animation: "fadeSlideUp 0.8s ease 0.35s both",
+        }}
+      >
+        Loading your study hub...
+      </p>
+
+      <div
+        style={{
+          marginTop: 36,
+          width: 46,
+          height: 46,
+          border: `3px solid ${C.bgLight}`,
+          borderTopColor: C.mint,
+          borderRadius: "50%",
+          animation: "spin 0.8s linear infinite",
+        }}
+      />
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════════════
+   MAIN HOME TAB
+   ═══════════════════════════════════════════════════ */
+export default function HomeTab() {
+  const [view, setView] = useState("home");
+  const [booting, setBooting] = useState(true);
+  const [dailyDone, setDailyDone] = useState(false);
+  const [flashVisible, setFlashVisible] = useState(false);
+  const [flashTime, setFlashTime] = useState(300);
+  const [flashQ, setFlashQ] = useState(FLASH_QUESTIONS[0]);
+  const [toast, setToast] = useState(null);
+  const flashTimer = useRef(null);
+  const flashLaunchTimer = useRef(null);
+  const toastTimer = useRef(null);
+
+  const arena = ARENAS[2]; // Gold arena demo
+  const level = 4;
+  const xp = 120;
+  const xpMax = 800;
+  const coins = 580;
+  const streak = 3;
+  const satTargetAt = useRef(Date.now() + 65 * 24 * 60 * 60 * 1000);
+  const [now, setNow] = useState(Date.now());
+  const activeTab = view === "flash" ? "home" : view;
+  const flashBannerInset = 0;
+  const timeUntilSat = Math.max(0, satTargetAt.current - now);
+  const satCountdown = {
+    days: Math.floor(timeUntilSat / (24 * 60 * 60 * 1000)),
+    hours: Math.floor((timeUntilSat / (60 * 60 * 1000)) % 24),
+    minutes: Math.floor((timeUntilSat / (60 * 1000)) % 60),
+    seconds: Math.floor((timeUntilSat / 1000) % 60),
   };
 
-  const renderPlay = () => {
-    const q=questions[currentQ]; if(!q) return null;
-    const isStudy=selectedMode==="study";
-    const isAdv=selectedMode==="adventure";
-    const isTest=selectedMode==="test";
-
-    if(isStudy) return (
-      <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-        <div style={{display:"flex",alignItems:"center",gap:12,padding:"12px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-          <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>✕</div>
-          <div style={{flex:1,textAlign:"center"}}><span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:700,color:"white",fontSize:14}}>📖 Study — {currentQ+1}/{questions.length}</span></div>
-        </div>
-        <div style={{flex:1,padding:18,overflow:"auto"}}>
-          <div style={{background:`linear-gradient(135deg, ${C.purple}, #A78BFA)`,borderRadius:18,padding:20,color:"white",marginBottom:16,animation:"slideUp 0.3s ease"}}>
-            <p style={{fontSize:10,fontWeight:700,opacity:0.7,marginBottom:4}}>QUESTION {currentQ+1}</p>
-            <h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,lineHeight:1.4}}>{q.question}</h3>
-          </div>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:13,color:"white",marginBottom:10}}>Step-by-Step Solution</h4>
-          <div style={{display:"flex",flexDirection:"column",gap:8}}>
-            {q.steps.map((step,i)=>{const rev=i<=studyStep;return(
-              <div key={i} onClick={()=>{if(i===studyStep+1)setStudyStep(i);}} style={{background:rev?C.bgCard:C.bgLight,borderRadius:14,padding:rev?14:10,display:"flex",gap:10,alignItems:"flex-start",cursor:i===studyStep+1?"pointer":"default",opacity:rev?1:0.4,transition:"all 0.3s",border:`1px solid ${rev?C.bgLight:"transparent"}`,animation:rev?"slideIn 0.3s ease":"none"}}>
-                <div style={{width:26,height:26,borderRadius:"50%",background:rev?`linear-gradient(135deg, ${C.mint}, ${C.purple})`:C.bgLight,color:"white",display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:12,flexShrink:0}}>{rev?"✓":i+1}</div>
-                <p style={{fontSize:13,color:rev?"white":C.textDim,lineHeight:1.4,fontWeight:rev?600:400}}>{rev?step:"Tap to reveal..."}</p>
-              </div>
-            );})}
-          </div>
-          {studyStep<q.steps.length-1&&<div onClick={()=>setStudyStep(s=>s+1)} style={{marginTop:14,textAlign:"center",color:C.purple,fontWeight:700,fontSize:13,cursor:"pointer"}}>Reveal Next Step →</div>}
-          {studyStep>=q.steps.length-1&&(
-            <div style={{marginTop:16,background:`${C.mint}15`,borderRadius:14,padding:16,animation:"popIn 0.4s ease",border:`1px solid ${C.mint}30`}}>
-              <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:6}}><BuddyMascot size={32} expression="happy"/><h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:C.mint}}>Great work! 🎉</h4></div>
-              <p style={{fontSize:12,color:C.textDim}}>Answer: <strong style={{color:"white"}}>{q.options[q.correct]}</strong></p>
-            </div>
-          )}
-        </div>
-        {studyStep>=q.steps.length-1&&<div style={{padding:"0 18px 18px"}}><Btn onClick={()=>{addXP(15);nextQuestion();}} color={C.purple}>{currentQ+1>=questions.length?"Finish! 🎉":"Next Question →"}</Btn></div>}
-      </div>
-    );
-
-    // Adventure & Test
-    return (
-      <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg,position:"relative"}}>
-        {combo>=2&&<div style={{position:"absolute",top:10,left:"50%",transform:"translateX(-50%)",background:`linear-gradient(135deg, ${C.orange}, ${C.coral})`,borderRadius:50,padding:"4px 16px",animation:"popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)",boxShadow:`0 4px 16px ${C.orange}60`,zIndex:10}}><span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:800,fontSize:14,color:"white"}}>🔥 {combo}x COMBO!</span></div>}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"12px 16px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-          <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>✕</div>
-          <div style={{flex:1,margin:"0 10px"}}><div style={{height:8,borderRadius:8,background:C.bgLight,overflow:"hidden"}}><div style={{height:"100%",width:`${((currentQ+(answered!==null?1:0))/questions.length)*100}%`,background:`linear-gradient(90deg, ${C.mint}, ${C.yellow})`,borderRadius:8,transition:"width 0.5s ease"}}/></div></div>
-          {isAdv&&<div style={{display:"flex",gap:1}}>{Array.from({length:5},(_,i)=><span key={i} style={{fontSize:14,opacity:i<hearts?1:0.2}}>❤️</span>)}</div>}
-          {isTest&&<div style={{fontFamily:"'Fredoka', sans-serif",fontSize:20,fontWeight:700,color:timeLeft<30?C.coral:"white",animation:timeLeft<30?"pulse 0.5s infinite":frozen?"glow 1s infinite":"none"}}>{frozen&&"❄️"}{formatTime(timeLeft)}</div>}
-        </div>
-        {answered===null&&renderPowerupBar()}
-        {isAdv&&<div style={{textAlign:"center",padding:"10px 0 4px",animation:"popIn 0.4s ease"}}><div style={{display:"inline-block",background:`linear-gradient(135deg, ${C.yellow}, ${C.orange})`,borderRadius:50,padding:"4px 18px",fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:12,color:C.bg,boxShadow:`0 3px 12px ${C.yellow}40`}}>⭐ Level {currentQ+1} of {questions.length}</div></div>}
-        {xpBoost&&<div style={{textAlign:"center",padding:"4px 0"}}><span style={{background:`${C.yellow}30`,borderRadius:50,padding:"3px 14px",fontSize:11,fontWeight:700,color:C.yellow}}>✨ 2x XP ACTIVE</span></div>}
-        <div style={{flex:1,padding:"10px 18px",display:"flex",flexDirection:"column",overflow:"auto"}}>
-          <div style={{background:C.bgCard,borderRadius:18,padding:20,marginBottom:14,boxShadow:"0 4px 20px rgba(0,0,0,0.2)",animation:"slideUp 0.3s ease",position:"relative",border:`1px solid ${C.bgLight}`}}>
-            {xpGain&&<div style={{position:"absolute",top:-10,right:16,fontFamily:"'Fredoka', sans-serif",fontWeight:800,fontSize:20,color:C.mint,animation:"floatUp 1.2s ease forwards",textShadow:"0 2px 8px rgba(0,0,0,0.3)",zIndex:10}}>{xpGain}</div>}
-            {q.difficulty&&<span style={{fontSize:10,fontWeight:700,color:q.difficulty==="easy"?C.success:q.difficulty==="medium"?C.yellow:C.coral,textTransform:"uppercase",letterSpacing:1}}>{q.difficulty}</span>}
-            <h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white",lineHeight:1.5,marginTop:4}}>{q.question}</h3>
-            {showHint&&q.steps&&<p style={{marginTop:10,fontSize:12,color:C.yellow,background:`${C.yellow}15`,borderRadius:8,padding:"6px 10px"}}>💡 Hint: {q.steps[0]}</p>}
-          </div>
-          <div style={{display:"flex",flexDirection:"column",gap:8}}>
-            {q.options.map((opt,i)=>{
-              if(hiddenOptions.includes(i))return<div key={i} style={{height:48,borderRadius:14,background:C.bgLight,opacity:0.2,border:`2px dashed ${C.bgLight}`}}/>;
-              let bg=C.bgCard,border=`2px solid ${C.bgLight}`,color="white";
-              if(answered!==null){if(i===q.correct){bg=`${C.success}20`;border=`2px solid ${C.success}`;color=C.success;}else if(i===answered&&i!==q.correct){bg=`${C.danger}20`;border=`2px solid ${C.danger}`;color=C.danger;}}
-              return(
-                <div key={i} onClick={()=>handleAnswer(i)} style={{background:bg,border,borderRadius:14,padding:"13px 16px",cursor:answered===null?"pointer":"default",fontWeight:700,fontSize:14,color,transition:"all 0.15s",animation:`slideIn 0.25s ease ${i*0.05}s both`}}
-                  onMouseEnter={e=>{if(answered===null){e.currentTarget.style.transform="scale(1.02)";e.currentTarget.style.borderColor=C.mint;}}}
-                  onMouseLeave={e=>{if(answered===null){e.currentTarget.style.transform="scale(1)";e.currentTarget.style.borderColor=C.bgLight;}}}>
-                  <span style={{display:"inline-block",width:24,height:24,borderRadius:7,background:answered===null?C.bgLight:"transparent",textAlign:"center",lineHeight:"24px",fontSize:12,marginRight:10,fontWeight:800}}>
-                    {answered!==null?(i===q.correct?"✓":i===answered?"✗":String.fromCharCode(65+i)):String.fromCharCode(65+i)}
-                  </span>{opt}
-                </div>
-              );
-            })}
-          </div>
-          {answered!==null&&(
-            <div style={{marginTop:12,background:answered===q.correct?`${C.success}10`:`${C.orange}10`,borderRadius:14,padding:14,animation:"slideUp 0.3s ease",border:`1px solid ${answered===q.correct?C.success:C.orange}20`}}>
-              <div style={{display:"flex",gap:8,alignItems:"flex-start"}}>
-                <BuddyMascot size={34} expression={answered===q.correct?"happy":"sad"}/>
-                <div>
-                  <p style={{fontSize:12,fontWeight:700,color:answered===q.correct?C.success:C.orange,marginBottom:2}}>{answered===q.correct?(combo>=3?`🔥 ${combo}x COMBO! Amazing!`:"Correct! 🎉"):"Not quite! 💪"}</p>
-                  <p style={{fontSize:12,lineHeight:1.4,color:C.textDim}}>{q.explanation}</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-        {answered!==null&&<div style={{padding:"0 18px 18px"}}><Btn onClick={nextQuestion} color={isAdv?C.mint:C.coral}>{currentQ+1>=questions.length?"See Results! 🎉":"Continue →"}</Btn></div>}
-      </div>
-    );
-  };
-
-  const renderResults = () => {
-    const pct=Math.round((score/questions.length)*100); const great=pct>=70;
-    return (
-      <div style={{height:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",background:C.bg,padding:28,textAlign:"center"}}>
-        <div style={{animation:"popIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)"}}><BuddyMascot size={90} expression={great?"excited":"happy"} animate/></div>
-        <h2 style={{fontFamily:"'Fredoka', sans-serif",fontSize:28,color:"white",marginTop:12,animation:"slideUp 0.5s ease 0.2s both"}}>{pct===100?"PERFECT! 💯":great?"Amazing! 🎉":"Good Try! 💪"}</h2>
-        <div style={{marginTop:20,width:120,height:120,borderRadius:"50%",background:C.bgCard,boxShadow:`0 8px 32px rgba(0,0,0,0.3), 0 0 0 4px ${great?C.mint:C.orange}30`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",animation:"popIn 0.5s ease 0.3s both"}}>
-          <span style={{fontFamily:"'Fredoka', sans-serif",fontSize:40,fontWeight:700,color:great?C.mint:C.orange}}>{pct}%</span>
-          <span style={{fontSize:11,color:C.textDim,fontWeight:600}}>{score}/{questions.length}</span>
-        </div>
-        <div style={{display:"flex",gap:16,marginTop:20,animation:"slideUp 0.5s ease 0.4s both"}}>
-          {[{icon:"⭐",value:`+${score*(xpBoost?50:25)}`,label:"XP"},{icon:"🪙",value:`+${score*10}`,label:"Coins"},{icon:"🔥",value:`${maxCombo}x`,label:"Max Combo"}].map((r,i)=>(
-            <div key={i} style={{textAlign:"center"}}><div style={{fontSize:24}}>{r.icon}</div><div style={{fontFamily:"'Fredoka', sans-serif",fontSize:16,fontWeight:700,color:"white"}}>{r.value}</div><div style={{fontSize:10,color:C.textDim}}>{r.label}</div></div>
-          ))}
-        </div>
-        <div style={{width:"100%",marginTop:28,display:"flex",flexDirection:"column",gap:10}}>
-          <Btn onClick={()=>startMode(selectedMode)} color={C.mint}>Play Again 🔄</Btn>
-          <Btn onClick={goHome} color={C.bgLight}>Home 🏠</Btn>
-        </div>
-      </div>
-    );
-  };
-
-  const renderRoadmap = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`,textAlign:"center"}}><h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white"}}>🗺️ Learning Journey</h3></div>
-      <div style={{flex:1,overflow:"auto",padding:"20px 30px",position:"relative"}}>
-        <div style={{position:"absolute",left:"50%",top:20,bottom:20,width:4,background:C.bgLight,borderRadius:4,transform:"translateX(-50%)"}}/>
-        {ROADMAP_LEVELS.map((lvl,i)=>{
-          const completed=i<roadmapProgress;const current=i===roadmapProgress;const locked=i>roadmapProgress;const isLeft=i%2===0;
-          return(
-            <div key={lvl.id} style={{display:"flex",justifyContent:isLeft?"flex-start":"flex-end",marginBottom:16,position:"relative",animation:`slideUp 0.3s ease ${i*0.05}s both`}}>
-              <div style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%, -50%)",width:current?24:16,height:current?24:16,borderRadius:"50%",background:completed?C.mint:current?C.yellow:C.bgLight,border:current?`3px solid ${C.yellow}`:"none",boxShadow:current?`0 0 16px ${C.yellow}60`:completed?`0 0 8px ${C.mint}40`:"none",zIndex:2,animation:current?"pulse 1.5s infinite":"none"}}/>
-              <div onClick={()=>{if(current||completed){setQuestions(SAMPLE_QUESTIONS.math.slice(0,3));setFileName(`Level ${lvl.id}: ${lvl.name}`);nav("modeSelect");}}}
-                style={{width:"42%",background:completed?`${C.mint}15`:current?`${C.yellow}15`:C.bgCard,borderRadius:16,padding:"12px 14px",cursor:locked?"default":"pointer",border:`1px solid ${completed?C.mint+"30":current?C.yellow+"30":C.bgLight}`,opacity:locked?0.4:1,transition:"transform 0.15s"}}
-                onMouseEnter={e=>{if(!locked)e.currentTarget.style.transform="scale(1.05)";}} onMouseLeave={e=>e.currentTarget.style.transform="scale(1)"}>
-                <div style={{display:"flex",alignItems:"center",gap:8}}>
-                  <span style={{fontSize:22}}>{completed?"✅":locked?"🔒":lvl.icon}</span>
-                  <div><h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:13,color:completed?C.mint:current?C.yellow:C.textDim,fontWeight:700}}>{lvl.name}</h4><p style={{fontSize:10,color:C.textDim}}>{completed?"Completed ✓":current?"Current Level":`+${lvl.xpReward} XP`}</p></div>
-                </div>
-                {lvl.type==="boss"&&<span style={{fontSize:9,fontWeight:800,color:C.coral,textTransform:"uppercase",letterSpacing:1}}>BOSS</span>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <BottomNav active="roadmap" onNavigate={nav}/>
-    </div>
-  );
-
-  const renderLeaderboard = () => {
-    const full=[...LEADERBOARD,{name:"You",xp:totalXP,level,avatar:avatar.emoji,isYou:true}].sort((a,b)=>b.xp-a.xp);
-    return(
-      <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-        <div style={{padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`,textAlign:"center"}}><h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white"}}>🏆 Leaderboard</h3></div>
-        <div style={{display:"flex",justifyContent:"center",alignItems:"flex-end",gap:10,padding:"20px 20px 10px"}}>
-          {[1,0,2].map((rank,vi)=>{const u=full[rank];if(!u)return null;const colors=[C.gold,C.silver,C.bronze];const heights=[100,80,65];
-            return(<div key={rank} style={{textAlign:"center",animation:`slideUp 0.4s ease ${vi*0.1}s both`}}>
-              <div style={{width:50,height:50,borderRadius:"50%",fontSize:28,display:"flex",alignItems:"center",justifyContent:"center",background:u.isYou?avatar.color:C.bgCard,border:`3px solid ${colors[rank]}`,boxShadow:`0 2px 12px ${colors[rank]}40`,margin:"0 auto 6px"}}>{u.avatar}</div>
-              <p style={{fontSize:11,fontWeight:700,color:u.isYou?C.mint:"white",marginBottom:4}}>{u.name}</p>
-              <div style={{width:70,height:heights[rank],borderRadius:"12px 12px 0 0",background:`linear-gradient(180deg, ${colors[rank]}40, ${colors[rank]}15)`,border:`1px solid ${colors[rank]}30`,borderBottom:"none",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
-                <span style={{fontSize:22}}>{rank===0?"🥇":rank===1?"🥈":"🥉"}</span><span style={{fontSize:11,fontWeight:700,color:C.textDim}}>{u.xp} XP</span>
-              </div>
-            </div>);
-          })}
-        </div>
-        <div style={{flex:1,overflow:"auto",padding:"0 18px 10px"}}>
-          {full.slice(3).map((u,i)=>(
-            <div key={i} style={{display:"flex",alignItems:"center",gap:12,padding:"10px 14px",marginBottom:6,background:u.isYou?`${C.mint}15`:C.bgCard,borderRadius:12,border:u.isYou?`1px solid ${C.mint}30`:`1px solid ${C.bgLight}`,animation:`slideIn 0.3s ease ${i*0.05}s both`}}>
-              <span style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,fontWeight:700,color:C.textDim,width:24}}>#{i+4}</span>
-              <span style={{fontSize:22}}>{u.avatar}</span>
-              <div style={{flex:1}}><p style={{fontSize:13,fontWeight:700,color:u.isYou?C.mint:"white"}}>{u.name}</p><p style={{fontSize:10,color:C.textDim}}>Lvl {u.level}</p></div>
-              <span style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,fontWeight:700,color:C.yellow}}>{u.xp}</span>
-            </div>
-          ))}
-        </div>
-        <BottomNav active="leaderboard" onNavigate={nav}/>
-      </div>
-    );
-  };
-
-  const renderStats = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`,textAlign:"center"}}><h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white"}}>📊 My Stats</h3></div>
-      <div style={{flex:1,overflow:"auto",padding:18}}>
-        <div style={{background:C.bgCard,borderRadius:16,padding:16,marginBottom:14,border:`1px solid ${C.bgLight}`}}>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>🔥 Streak Calendar</h4>
-          <div style={{display:"grid",gridTemplateColumns:"repeat(7, 1fr)",gap:4}}>
-            {["M","T","W","T","F","S","S"].map((d,i)=><div key={i} style={{textAlign:"center",fontSize:9,color:C.textDim,fontWeight:700}}>{d}</div>)}
-            {Array.from({length:28},(_,i)=>{const active=i<20&&[0,1,2,3,5,6,8,9,10,12,13,14,16,17,18,19].includes(i);const today=i===19;
-              return<div key={i} style={{aspectRatio:"1",borderRadius:6,background:today?C.mint:active?`${C.mint}40`:C.bgLight,border:today?`2px solid ${C.mint}`:"none",boxShadow:today?`0 0 8px ${C.mint}40`:"none"}}/>;
-            })}
-          </div>
-        </div>
-        <div style={{background:C.bgCard,borderRadius:16,padding:16,marginBottom:14,border:`1px solid ${C.bgLight}`}}>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>📈 Weekly XP</h4>
-          <ResponsiveContainer width="100%" height={140}>
-            <BarChart data={WEEKLY_STATS}><XAxis dataKey="day" tick={{fontSize:10,fill:C.textDim}} axisLine={false} tickLine={false}/><YAxis hide/><Tooltip contentStyle={{background:C.bgCard,border:`1px solid ${C.bgLight}`,borderRadius:8,color:"white",fontSize:12}}/><Bar dataKey="xp" fill={C.mint} radius={[6,6,0,0]}/></BarChart>
-          </ResponsiveContainer>
-        </div>
-        <div style={{background:C.bgCard,borderRadius:16,padding:16,marginBottom:14,border:`1px solid ${C.bgLight}`}}>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>🎯 Score Improvement</h4>
-          <ResponsiveContainer width="100%" height={120}>
-            <LineChart data={MONTHLY_PROGRESS}><XAxis dataKey="week" tick={{fontSize:10,fill:C.textDim}} axisLine={false} tickLine={false}/><YAxis hide domain={[0,100]}/><Tooltip contentStyle={{background:C.bgCard,border:`1px solid ${C.bgLight}`,borderRadius:8,color:"white",fontSize:12}}/><Line type="monotone" dataKey="score" stroke={C.purple} strokeWidth={3} dot={{fill:C.purple,r:5}}/></LineChart>
-          </ResponsiveContainer>
-        </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-          {[{label:"Total XP",value:totalXP,icon:"⭐"},{label:"Questions Done",value:147,icon:"✅"},{label:"Accuracy",value:"78%",icon:"🎯"},{label:"Study Time",value:"4.2 hrs",icon:"⏱️"}].map((s,i)=>(
-            <div key={i} style={{background:C.bgCard,borderRadius:14,padding:"12px",textAlign:"center",border:`1px solid ${C.bgLight}`}}>
-              <div style={{fontSize:22}}>{s.icon}</div><div style={{fontFamily:"'Fredoka', sans-serif",fontSize:18,fontWeight:700,color:"white"}}>{s.value}</div><div style={{fontSize:10,color:C.textDim}}>{s.label}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <BottomNav active="stats" onNavigate={nav}/>
-    </div>
-  );
-
-  const renderShop = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{display:"flex",alignItems:"center",padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-        <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>←</div>
-        <h3 style={{flex:1,fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white",textAlign:"center"}}>🛒 Shop</h3>
-        <div style={{background:C.bgLight,borderRadius:50,padding:"4px 12px",display:"flex",alignItems:"center",gap:4}}><span style={{fontSize:13}}>🪙</span><span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:13,color:C.yellow}}>{coins}</span></div>
-      </div>
-      <div style={{display:"flex",padding:"12px 18px 0",gap:8}}>
-        {[{id:"powerup",label:"⚡ Power-ups"},{id:"cosmetic",label:"✨ Cosmetics"}].map(t=>(
-          <div key={t.id} onClick={()=>setShopTab(t.id)} style={{flex:1,textAlign:"center",padding:"8px 0",borderRadius:10,cursor:"pointer",fontFamily:"'Fredoka', sans-serif",fontSize:13,fontWeight:700,background:shopTab===t.id?C.mint+"20":C.bgCard,color:shopTab===t.id?C.mint:C.textDim,border:`1px solid ${shopTab===t.id?C.mint+"40":C.bgLight}`}}>{t.label}</div>
-        ))}
-      </div>
-      <div style={{flex:1,overflow:"auto",padding:18}}>
-        <div style={{display:"flex",flexDirection:"column",gap:10}}>
-          {SHOP_ITEMS.filter(item=>item.type===shopTab).map((item,i)=>{
-            const owned=ownedCosmetics.includes(item.id);const canAfford=coins>=item.price;
-            return(
-              <div key={item.id} style={{background:C.bgCard,borderRadius:16,padding:"14px 16px",display:"flex",alignItems:"center",gap:14,border:`1px solid ${C.bgLight}`,animation:`slideIn 0.3s ease ${i*0.05}s both`}}>
-                <div style={{fontSize:32,width:48,textAlign:"center"}}>{item.icon}</div>
-                <div style={{flex:1}}><h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",fontWeight:700}}>{item.name}</h4><p style={{fontSize:11,color:C.textDim}}>{item.desc}</p>{item.type==="powerup"&&<p style={{fontSize:10,color:C.mint}}>Owned: {inventory[item.id]||0}</p>}</div>
-                <div onClick={()=>{if(canAfford&&!(item.type==="cosmetic"&&owned)){Sounds.purchase();setCoins(c=>c-item.price);if(item.type==="powerup")setInventory(inv=>({...inv,[item.id]:(inv[item.id]||0)+1}));else setOwnedCosmetics(o=>[...o,item.id]);}}}
-                  style={{background:owned&&item.type==="cosmetic"?C.bgLight:canAfford?`linear-gradient(135deg, ${C.yellow}, ${C.orange})`:C.bgLight,borderRadius:10,padding:"8px 14px",cursor:canAfford&&!(item.type==="cosmetic"&&owned)?"pointer":"default",opacity:owned&&item.type==="cosmetic"?0.5:canAfford?1:0.4}}>
-                  <span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:12,color:owned&&item.type==="cosmetic"?C.textDim:canAfford?C.bg:C.textDim}}>{owned&&item.type==="cosmetic"?"Owned":`🪙 ${item.price}`}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderAchievements = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{display:"flex",alignItems:"center",padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-        <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>←</div>
-        <h3 style={{flex:1,fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white",textAlign:"center"}}>🏅 Achievements</h3><div style={{width:20}}/>
-      </div>
-      <div style={{flex:1,overflow:"auto",padding:18}}>
-        <p style={{fontSize:12,color:C.textDim,marginBottom:14,textAlign:"center"}}>{ACHIEVEMENTS.filter(a=>a.unlocked).length}/{ACHIEVEMENTS.length} unlocked</p>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-          {ACHIEVEMENTS.map((a,i)=>(
-            <div key={a.id} style={{background:a.unlocked?`${C.yellow}10`:C.bgCard,borderRadius:16,padding:16,textAlign:"center",border:`1px solid ${a.unlocked?C.yellow+"30":C.bgLight}`,opacity:a.unlocked?1:0.4,animation:`popIn 0.3s ease ${i*0.04}s both`}}>
-              <div style={{fontSize:32,marginBottom:4}}>{a.unlocked?a.icon:"🔒"}</div>
-              <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:12,color:a.unlocked?"white":C.textDim,fontWeight:700}}>{a.name}</h4>
-              <p style={{fontSize:10,color:C.textDim,marginTop:2}}>{a.desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderChat = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{display:"flex",alignItems:"center",gap:10,padding:"12px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-        <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>←</div>
-        <BuddyMascot size={34} expression="happy"/>
-        <div><h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white"}}>Buddy</h4><p style={{fontSize:10,color:C.mint}}>● Online</p></div>
-      </div>
-      <div style={{flex:1,overflow:"auto",padding:14,display:"flex",flexDirection:"column",gap:10}}>
-        {chatMessages.map((msg,i)=>(
-          <div key={i} style={{display:"flex",justifyContent:msg.role==="user"?"flex-end":"flex-start",animation:"slideUp 0.2s ease"}}>
-            {msg.role==="buddy"&&<div style={{width:28,height:28,borderRadius:"50%",background:C.mint,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,marginRight:8,flexShrink:0,marginTop:4}}>🦉</div>}
-            <div style={{maxWidth:"75%",padding:"10px 14px",borderRadius:msg.role==="user"?"16px 16px 4px 16px":"16px 16px 16px 4px",background:msg.role==="user"?`linear-gradient(135deg, ${C.mint}, ${C.mintDk})`:C.bgCard,color:"white",fontSize:13,lineHeight:1.5,border:msg.role==="buddy"?`1px solid ${C.bgLight}`:"none"}}>{msg.text}</div>
-          </div>
-        ))}
-        {chatLoading&&<div style={{display:"flex",gap:8,alignItems:"center"}}><div style={{width:28,height:28,borderRadius:"50%",background:C.mint,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14}}>🦉</div><div style={{background:C.bgCard,borderRadius:16,padding:"10px 16px",border:`1px solid ${C.bgLight}`}}><div style={{display:"flex",gap:4}}>{[0,1,2].map(i=><div key={i} style={{width:6,height:6,borderRadius:"50%",background:C.textDim,animation:`pulse 1s ease ${i*0.2}s infinite`}}/>)}</div></div></div>}
-        <div ref={chatEndRef}/>
-      </div>
-      <div style={{display:"flex",gap:8,padding:"10px 14px",background:C.bgCard,borderTop:`1px solid ${C.bgLight}`}}>
-        <input value={chatInput} onChange={e=>setChatInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")sendChat();}} placeholder="Ask Buddy anything..." style={{flex:1,background:C.bgLight,border:"none",borderRadius:50,padding:"10px 16px",color:"white",fontSize:13,outline:"none",fontFamily:"'Nunito', sans-serif"}}/>
-        <div onClick={sendChat} style={{width:40,height:40,borderRadius:"50%",background:`linear-gradient(135deg, ${C.mint}, ${C.mintDk})`,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",fontSize:16,flexShrink:0}}>➤</div>
-      </div>
-    </div>
-  );
-
-  const renderCharacter = () => (
-    <div style={{height:"100%",display:"flex",flexDirection:"column",background:C.bg}}>
-      <div style={{display:"flex",alignItems:"center",padding:"14px 18px",background:C.bgCard,borderBottom:`1px solid ${C.bgLight}`}}>
-        <div onClick={goHome} style={{cursor:"pointer",fontSize:18,color:C.textDim}}>←</div>
-        <h3 style={{flex:1,fontFamily:"'Fredoka', sans-serif",fontSize:17,color:"white",textAlign:"center"}}>My Profile</h3><div style={{width:20}}/>
-      </div>
-      <div style={{flex:1,overflow:"auto",padding:18}}>
-        <div style={{textAlign:"center",marginBottom:20}}>
-          <div style={{display:"inline-flex",alignItems:"center",justifyContent:"center",width:100,height:100,borderRadius:"50%",fontSize:56,background:`linear-gradient(135deg, ${avatar.color}, ${avatar.color}AA)`,boxShadow:`0 4px 24px ${avatar.color}40`,border:"3px solid rgba(255,255,255,0.15)",animation:"glow 2.5s infinite",position:"relative"}}>
-            {avatar.emoji}
-            {equippedHat&&<span style={{position:"absolute",top:-10,fontSize:28}}>{equippedHat==="hat_wizard"?"🧙":equippedHat==="hat_crown"?"👑":"🚀"}</span>}
-          </div>
-          <h3 style={{fontFamily:"'Fredoka', sans-serif",fontSize:20,color:"white",marginTop:10}}>{avatar.name}</h3>
-          <p style={{fontSize:12,color:C.textDim}}>Level {level} • {totalXP} XP • 🪙 {coins}</p>
-        </div>
-        <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>Choose Avatar</h4>
-        <div style={{display:"grid",gridTemplateColumns:"repeat(4, 1fr)",gap:8,marginBottom:20}}>
-          {AVATARS.map(av=>(
-            <div key={av.id} onClick={()=>setAvatar(av)} style={{background:avatar.id===av.id?`${av.color}30`:C.bgCard,borderRadius:14,padding:10,textAlign:"center",cursor:"pointer",border:avatar.id===av.id?`2px solid ${av.color}`:"2px solid transparent",transition:"all 0.2s"}}>
-              <div style={{fontSize:28}}>{av.emoji}</div><p style={{fontSize:10,fontWeight:700,color:"white",marginTop:2}}>{av.name}</p>
-            </div>
-          ))}
-        </div>
-        {ownedCosmetics.length>0&&<>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>My Cosmetics</h4>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
-            {ownedCosmetics.map(id=>{const item=SHOP_ITEMS.find(i=>i.id===id);const equipped=equippedHat===id||equippedTrail===id;
-              return<div key={id} onClick={()=>{if(id.startsWith("hat_"))setEquippedHat(equipped?null:id);if(id.startsWith("trail_"))setEquippedTrail(equipped?null:id);}}
-                style={{background:equipped?`${C.mint}20`:C.bgCard,borderRadius:12,padding:"8px 14px",cursor:"pointer",border:`1px solid ${equipped?C.mint:C.bgLight}`,fontSize:13,fontWeight:700,color:"white"}}>{item?.icon} {item?.name} {equipped&&"✓"}</div>;
-            })}
-          </div>
-        </>}
-        <div style={{background:C.bgCard,borderRadius:16,padding:16,border:`1px solid ${C.bgLight}`}}>
-          <h4 style={{fontFamily:"'Fredoka', sans-serif",fontSize:14,color:"white",marginBottom:10}}>Level Progress</h4>
-          <XPBar current={xp} max={xpForLevel} level={level}/>
-          <p style={{fontSize:11,color:C.textDim,marginTop:8,textAlign:"center"}}>{xpForLevel-xp} XP until Level {level+1}</p>
-        </div>
-      </div>
-      <BottomNav active="character" onNavigate={nav}/>
-    </div>
-  );
-
-  const renderScreen = () => {
-    if(loading) return renderLoading();
-    switch(screen){
-      case "splash": return renderSplash();
-      case "home": return renderHome();
-      case "modeSelect": return renderModeSelect();
-      case "play": return renderPlay();
-      case "results": return renderResults();
-      case "roadmap": return renderRoadmap();
-      case "leaderboard": return renderLeaderboard();
-      case "stats": return renderStats();
-      case "character": return renderCharacter();
-      case "shop": return renderShop();
-      case "achievements": return renderAchievements();
-      case "chat": return renderChat();
-      default: return renderHome();
+  // Flash timer
+  useEffect(() => {
+    if (flashVisible && flashTime > 0) {
+      flashTimer.current = setTimeout(() => setFlashTime((t) => t - 1), 1000);
+      return () => clearTimeout(flashTimer.current);
     }
+    if (flashTime <= 0) { setFlashVisible(false); setFlashTime(300); }
+  }, [flashVisible, flashTime]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setBooting(false), 2400);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Auto-trigger flash notifications on a loop when not already active
+  useEffect(() => {
+    if (booting || flashVisible || view === "flash") return undefined;
+    flashLaunchTimer.current = setTimeout(() => {
+      setFlashQ(FLASH_QUESTIONS[Math.floor(Math.random() * FLASH_QUESTIONS.length)]);
+      setFlashTime(300);
+      setFlashVisible(true);
+    }, 7000);
+    return () => clearTimeout(flashLaunchTimer.current);
+  }, [booting, flashVisible, view]);
+
+  const showToast = (icon, text) => {
+    clearTimeout(toastTimer.current);
+    setToast({ icon, text });
+    toastTimer.current = setTimeout(() => setToast(null), 2200);
   };
+
+  useEffect(() => () => {
+    clearTimeout(flashTimer.current);
+    clearTimeout(flashLaunchTimer.current);
+    clearTimeout(toastTimer.current);
+  }, []);
+
+  // Path coordinates for the snaking roadmap
+  const nodes = [
+    { x: 50, y: 88, ...ROADMAP[0] },
+    { x: 25, y: 72, ...ROADMAP[1] },
+    { x: 70, y: 55, ...ROADMAP[2] },
+    { x: 38, y: 38, ...ROADMAP[3] },
+    { x: 65, y: 22, ...ROADMAP[4] },
+    { x: 50, y: 5,  ...ROADMAP[5] },
+  ];
 
   return (
     <>
@@ -817,23 +540,575 @@ Generate 4 plausible options, clear explanations, and 3-5 step solutions. Return
         @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap');
         * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
         ::-webkit-scrollbar { width: 0; }
-        @keyframes confettiFall { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
-        @keyframes mascotBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-        @keyframes slideUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes slideIn { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.08); opacity: 0.7; } }
-        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes glow { 0%, 100% { box-shadow: 0 0 8px rgba(0,201,167,0.2); } 50% { box-shadow: 0 0 24px rgba(0,201,167,0.5); } }
-        @keyframes popIn { 0% { transform: scale(0); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
-        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-50px) scale(1.4); } }
-        body { background: #0A0C1A; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; font-family: 'Nunito', sans-serif; }
+        body {
+          background: #040610;
+          display: flex; justify-content: center; align-items: flex-start;
+          min-height: 100vh; font-family: 'Nunito', sans-serif;
+        }
+
+        @keyframes particleFloat {
+          0% { transform: translateY(0) translateX(0); opacity: var(--o, 0.3); }
+          100% { transform: translateY(-30px) translateX(8px); opacity: 0; }
+        }
+        @keyframes notifDrop {
+          0% { transform: translateY(-120%); opacity: 0; }
+          100% { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes notifPulseRing {
+          0% { transform: scale(1); opacity: 0.6; }
+          100% { transform: scale(1.6); opacity: 0; }
+        }
+        @keyframes shimmer {
+          0% { left: -100%; }
+          50% { left: 200%; }
+          100% { left: 200%; }
+        }
+        @keyframes blink {
+          0%, 100% { opacity: 1; }
+          50% { opacity: 0.3; }
+        }
+        @keyframes pulse {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.06); }
+        }
+        @keyframes glow {
+          0%, 100% { box-shadow: 0 0 12px rgba(255,217,61,0.25); }
+          50% { box-shadow: 0 0 28px rgba(255,217,61,0.55), 0 0 60px rgba(255,217,61,0.15); }
+        }
+        @keyframes fadeSlideUp {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes popIn {
+          0% { transform: scale(0); opacity: 0; }
+          70% { transform: scale(1.12); }
+          100% { transform: scale(1); opacity: 1; }
+        }
+        @keyframes toastIn {
+          0% { transform: translateX(-50%) translateY(-30px); opacity: 0; }
+          100% { transform: translateX(-50%) translateY(0); opacity: 1; }
+        }
+        @keyframes arenaBreath {
+          0%, 100% { opacity: 0.6; }
+          50% { opacity: 1; }
+        }
+        @keyframes pathDash {
+          to { stroke-dashoffset: -20; }
+        }
+        @keyframes nodeGlow {
+          0%, 100% { filter: drop-shadow(0 0 6px rgba(255,217,61,0.4)); }
+          50% { filter: drop-shadow(0 0 18px rgba(255,217,61,0.8)); }
+        }
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
       `}</style>
-      <Confetti active={showConfetti}/>
-      {showAchievement&&<div style={{position:"fixed",top:20,left:"50%",transform:"translateX(-50%)",zIndex:9999,background:`linear-gradient(135deg, ${C.yellow}, ${C.orange})`,borderRadius:50,padding:"10px 24px",animation:"popIn 0.3s ease",boxShadow:`0 4px 24px ${C.yellow}50`,display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:20}}>{showAchievement.icon}</span><span style={{fontFamily:"'Fredoka', sans-serif",fontWeight:700,fontSize:14,color:C.bg}}>{showAchievement.name}</span></div>}
-      <div style={{width:"100%",maxWidth:430,minHeight:"100dvh",height:"100dvh",margin:"0 auto",background:C.bg,position:"relative",overflow:"hidden",boxShadow:"0 0 80px rgba(0,201,167,0.08), 0 0 0 1px rgba(255,255,255,0.05)",display:"flex",flexDirection:"column"}}>
-        {renderScreen()}
+      {booting ? (
+        <SplashScreen />
+      ) : (
+        <>
+          {/* Toast */}
+          {toast && (
+            <div style={{
+              position: "fixed", top: flashVisible ? 112 : 24, left: "50%", transform: "translateX(-50%)",
+              zIndex: 200, animation: "toastIn 0.35s cubic-bezier(0.34,1.56,0.64,1)",
+              background: `linear-gradient(135deg, ${C.yellow}, ${C.orange})`,
+              borderRadius: 50, padding: "10px 24px",
+              boxShadow: `0 6px 28px ${C.yellow}60, inset 0 1px 0 rgba(255,255,255,0.25)`,
+              display: "flex", alignItems: "center", gap: 8,
+              border: "1px solid rgba(255,255,255,0.15)",
+            }}>
+              <span style={{ fontSize: 20 }}>{toast.icon}</span>
+              <span style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 700, fontSize: 14, color: C.bg }}>{toast.text}</span>
+            </div>
+          )}
+
+          <div style={{
+            width: "100%", maxWidth: 430, minHeight: "100dvh", height: "100dvh",
+            margin: "0 auto", background: C.bg, position: "relative", overflow: "hidden",
+            boxShadow: `0 0 120px rgba(0,201,167,0.04)`,
+            display: "flex", flexDirection: "column",
+          }}>
+        {/* ═══ ATMOSPHERIC BG ═══ */}
+        <div style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "hidden" }}>
+          {/* Nebula gradients */}
+          <div style={{
+            position: "absolute", top: "-15%", left: "-25%", width: "150%", height: "55%",
+            background: `radial-gradient(ellipse at 60% 50%, ${C.purple}0D, transparent 65%)`,
+            filter: "blur(80px)",
+          }} />
+          <div style={{
+            position: "absolute", bottom: "5%", right: "-30%", width: "100%", height: "50%",
+            background: `radial-gradient(ellipse at 40% 50%, ${C.mint}08, transparent 60%)`,
+            filter: "blur(80px)",
+          }} />
+          <div style={{
+            position: "absolute", top: "40%", left: "50%", width: "60%", height: "30%",
+            background: `radial-gradient(ellipse, ${arena.color}06, transparent 60%)`,
+            filter: "blur(60px)", transform: "translateX(-50%)",
+          }} />
+          <Particles />
+          {/* Subtle grid overlay */}
+          <div style={{
+            position: "absolute", inset: 0,
+            backgroundImage: `
+              linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px)
+            `,
+            backgroundSize: "60px 60px",
+          }} />
+        </div>
+
+        {/* ═══ FLASH NOTIFICATION ═══ */}
+        <FlashNotification
+          visible={flashVisible}
+          question={flashQ}
+          timeLeft={flashTime}
+          onTap={() => {
+            setFlashVisible(false);
+            setView("flash");
+            showToast("⚡", "Opening Flash Mission...");
+          }}
+          onDismiss={() => setFlashVisible(false)}
+        />
+
+        {/* ═══ TOP BAR ═══ */}
+        <div style={{
+          padding: "14px 14px 10px", position: "relative", zIndex: 10,
+          flexShrink: 0,
+          animation: "fadeSlideUp 0.4s ease 0.1s both",
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {/* Avatar */}
+            <div style={{
+              width: 46, height: 46, borderRadius: 15,
+              background: `linear-gradient(135deg, ${C.purple}35, ${C.purple}18)`,
+              border: `2px solid ${C.purple}50`,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: 22, flexShrink: 0, cursor: "pointer",
+              boxShadow: `0 4px 16px ${C.purple}25`,
+            }}>🦉</div>
+
+            {/* Name + XP */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
+                <span style={{ fontFamily: "'Fredoka', sans-serif", fontSize: 16, fontWeight: 700, color: "white" }}>
+                  Student
+                </span>
+                <div style={{
+                  background: `${arena.color}18`, borderRadius: 6,
+                  padding: "1px 7px", border: `1px solid ${arena.color}35`,
+                }}>
+                  <span style={{ fontSize: 9, fontWeight: 800, color: arena.color }}>{arena.icon} {arena.id}</span>
+                </div>
+              </div>
+              <XPBar current={xp} max={xpMax} level={level} />
+            </div>
+
+            {/* Coins & Streak pills */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, flexShrink: 0 }}>
+              <div style={{
+                background: "rgba(255,255,255,0.04)", borderRadius: 10,
+                padding: "4px 10px", display: "flex", alignItems: "center", gap: 4,
+                border: "1px solid rgba(255,255,255,0.05)",
+              }}>
+                <span style={{ fontSize: 11 }}>🪙</span>
+                <span style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 700, fontSize: 12, color: C.yellow }}>{coins}</span>
+              </div>
+              <div style={{
+                background: "rgba(255,255,255,0.04)", borderRadius: 10,
+                padding: "4px 10px", display: "flex", alignItems: "center", gap: 4,
+                border: "1px solid rgba(255,255,255,0.05)",
+              }}>
+                <span style={{ fontSize: 11 }}>🔥</span>
+                <span style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 700, fontSize: 12, color: C.orange }}>{streak}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ═══ SCROLLABLE BODY ═══ */}
+        <div style={{
+          flex: 1, minHeight: 0, overflow: view === "home" ? "auto" : "hidden",
+          padding: `${flashBannerInset}px 12px 12px`, position: "relative", zIndex: 5,
+          display: "flex", flexDirection: "column", gap: 12,
+        }}>
+          {view === "home" ? (
+            <>
+              {/* ── SAT Countdown ── */}
+              <Glass
+                glow={`${arena.color}0A`}
+                animate="fadeSlideUp 0.4s ease 0.15s both"
+                style={{ padding: "10px 14px", flexShrink: 0 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, textAlign: "center", flexWrap: "wrap" }}>
+                  <div style={{
+                    fontSize: 10, fontWeight: 800, color: C.textDim,
+                    letterSpacing: 1.2, textTransform: "uppercase",
+                    lineHeight: 1,
+                  }}>
+                    📅 SAT
+                  </div>
+                  <div
+                    style={{
+                      fontFamily: "'Fredoka', sans-serif",
+                      fontSize: 15,
+                      fontWeight: 700,
+                      color: "white",
+                      letterSpacing: 0.2,
+                      textShadow: `0 0 16px ${arena.color}22`,
+                      lineHeight: 1,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {String(satCountdown.days).padStart(2, "0")}d {String(satCountdown.hours).padStart(2, "0")}h {String(satCountdown.minutes).padStart(2, "0")}m {String(satCountdown.seconds).padStart(2, "0")}s
+                  </div>
+                </div>
+              </Glass>
+
+              {/* ── ARENA CARD — Clash Royale center piece ── */}
+              <Glass
+                onClick={() => showToast("⚔️", "Entering Roadmap...")}
+                glow={`${arena.color}08`}
+                animate="fadeSlideUp 0.45s ease 0.25s both"
+                style={{ padding: 0, minHeight: 286, overflow: "hidden", flexShrink: 0 }}
+              >
+                {/* Arena atmosphere */}
+                <div style={{
+                  position: "absolute", inset: 0,
+                  background: `
+                    radial-gradient(ellipse at 50% 15%, ${arena.color}12, transparent 55%),
+                    radial-gradient(ellipse at 30% 80%, ${C.purple}08, transparent 50%),
+                    radial-gradient(ellipse at 70% 60%, ${C.mint}06, transparent 50%)
+                  `,
+                }} />
+                {/* Top edge glow */}
+                <div style={{
+                  position: "absolute", top: -1, left: "10%", right: "10%", height: 2,
+                  background: `linear-gradient(90deg, transparent, ${arena.color}50, transparent)`,
+                  borderRadius: 2,
+                }} />
+
+                {/* Arena Header */}
+                <div style={{ padding: "16px 18px 0", position: "relative", zIndex: 2, textAlign: "center" }}>
+                  <div style={{
+                    display: "inline-flex", alignItems: "center", gap: 7,
+                    background: `linear-gradient(135deg, ${arena.color}20, ${arena.color}08)`,
+                    borderRadius: 50, padding: "5px 16px",
+                    border: `1px solid ${arena.color}35`,
+                    boxShadow: `0 4px 16px ${arena.color}15`,
+                  }}>
+                    <span style={{ fontSize: 16 }}>{arena.icon}</span>
+                    <span style={{
+                      fontFamily: "'Fredoka', sans-serif", fontSize: 13, fontWeight: 700,
+                      color: arena.color,
+                    }}>{arena.name}</span>
+                  </div>
+                  <div style={{
+                    fontSize: 10, color: C.textDim, fontWeight: 700, marginTop: 6,
+                    letterSpacing: 0.5,
+                  }}>Score Range: {arena.range}</div>
+                </div>
+
+                {/* ROADMAP PATH (SVG snake) */}
+                <div style={{ position: "relative", height: 182, margin: "8px 20px 0" }}>
+                  {/* SVG Path */}
+                  <svg
+                    viewBox="0 0 100 100"
+                    style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+                    preserveAspectRatio="none"
+                  >
+                    <defs>
+                      <linearGradient id="pg" x1="0%" y1="100%" x2="0%" y2="0%">
+                        <stop offset="0%" stopColor={C.success} stopOpacity="0.5" />
+                        <stop offset="45%" stopColor={C.yellow} stopOpacity="0.7" />
+                        <stop offset="100%" stopColor={C.textDim} stopOpacity="0.15" />
+                      </linearGradient>
+                      <filter id="pglow">
+                        <feGaussianBlur stdDeviation="1.5" result="b" />
+                        <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+                      </filter>
+                    </defs>
+                    <path
+                      d={`M ${nodes[0].x} ${nodes[0].y} C ${nodes[0].x} ${nodes[0].y - 8}, ${nodes[1].x} ${nodes[1].y + 8}, ${nodes[1].x} ${nodes[1].y} C ${nodes[1].x} ${nodes[1].y - 8}, ${nodes[2].x} ${nodes[2].y + 8}, ${nodes[2].x} ${nodes[2].y} C ${nodes[2].x} ${nodes[2].y - 8}, ${nodes[3].x} ${nodes[3].y + 8}, ${nodes[3].x} ${nodes[3].y} C ${nodes[3].x} ${nodes[3].y - 8}, ${nodes[4].x} ${nodes[4].y + 8}, ${nodes[4].x} ${nodes[4].y} C ${nodes[4].x} ${nodes[4].y - 8}, ${nodes[5].x} ${nodes[5].y + 8}, ${nodes[5].x} ${nodes[5].y}`}
+                      fill="none"
+                      stroke="url(#pg)"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      filter="url(#pglow)"
+                      strokeDasharray="4 3"
+                      style={{ animation: "pathDash 2s linear infinite" }}
+                    />
+                  </svg>
+
+                  {/* Nodes */}
+                  {nodes.map((n) => {
+                    const isBoss = n.type === "boss";
+                    const sz = isBoss ? 42 : n.current ? 38 : n.done ? 30 : 28;
+                    return (
+                      <div
+                        key={n.id}
+                        style={{
+                          position: "absolute",
+                          left: `${n.x}%`, top: `${n.y}%`,
+                          transform: "translate(-50%, -50%)",
+                          textAlign: "center", zIndex: n.current ? 5 : 2,
+                        }}
+                      >
+                        {/* Pulse ring for current */}
+                        {n.current && (
+                          <div style={{
+                            position: "absolute",
+                            left: "50%", top: "50%",
+                            width: sz + 20, height: sz + 20,
+                            transform: "translate(-50%, -50%)",
+                            borderRadius: "50%",
+                            border: `2px solid ${C.yellow}40`,
+                            animation: "pulse 2s ease-in-out infinite",
+                          }} />
+                        )}
+                        {n.current && (
+                          <div style={{
+                            position: "absolute",
+                            left: "50%", top: "50%",
+                            width: sz + 36, height: sz + 36,
+                            transform: "translate(-50%, -50%)",
+                            borderRadius: "50%",
+                            background: `radial-gradient(circle, ${C.yellow}12, transparent 70%)`,
+                          }} />
+                        )}
+
+                        <div style={{
+                          width: sz, height: sz,
+                          borderRadius: isBoss ? 14 : n.current ? 14 : 12,
+                          background: n.done
+                            ? `linear-gradient(135deg, ${C.success}50, ${C.success}25)`
+                            : n.current
+                            ? `linear-gradient(135deg, ${C.yellow}, ${C.orange})`
+                            : "rgba(255,255,255,0.04)",
+                          border: n.done
+                            ? `2px solid ${C.success}60`
+                            : n.current
+                            ? `2px solid rgba(255,255,255,0.2)`
+                            : `1.5px solid rgba(255,255,255,0.06)`,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: isBoss ? 20 : n.current ? 18 : 14,
+                          margin: "0 auto",
+                          boxShadow: n.current
+                            ? `0 4px 24px ${C.yellow}50, inset 0 1px 0 rgba(255,255,255,0.3)`
+                            : n.done
+                            ? `0 2px 12px ${C.success}25`
+                            : "none",
+                          opacity: !n.done && !n.current ? 0.3 : 1,
+                          animation: n.current ? "glow 2.5s ease-in-out infinite, nodeGlow 2.5s ease-in-out infinite" : "none",
+                          position: "relative", overflow: "hidden",
+                        }}>
+                          {/* Inner highlight for current */}
+                          {n.current && <div style={{
+                            position: "absolute", inset: 0, borderRadius: 14,
+                            background: "linear-gradient(180deg, rgba(255,255,255,0.25) 0%, transparent 50%)",
+                          }} />}
+                          <span style={{ position: "relative", zIndex: 1 }}>
+                            {n.done ? "✅" : !n.done && !n.current ? "🔒" : n.icon}
+                          </span>
+                        </div>
+                        <div style={{
+                          fontSize: 8, fontWeight: 800, marginTop: 3,
+                          color: n.current ? C.yellow : n.done ? C.textMid : C.textDim,
+                          letterSpacing: 0.3, whiteSpace: "nowrap",
+                          textShadow: n.current ? `0 0 8px ${C.yellow}40` : "none",
+                        }}>{n.name}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* ENTER ARENA BUTTON */}
+                <div style={{ padding: "10px 18px 16px", position: "relative", zIndex: 2 }}>
+                  <div style={{
+                    background: `linear-gradient(135deg, ${C.purple}, ${C.blue})`,
+                    borderRadius: 16, padding: "14px",
+                    textAlign: "center",
+                    fontFamily: "'Fredoka', sans-serif", fontWeight: 700, fontSize: 15, color: "white",
+                    boxShadow: `0 6px 24px ${C.purple}40, inset 0 1px 0 rgba(255,255,255,0.2)`,
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    cursor: "pointer",
+                    position: "relative", overflow: "hidden",
+                    letterSpacing: 0.5,
+                  }}>
+                    {/* Button shimmer */}
+                    <div style={{
+                      position: "absolute", top: 0, left: "-100%", width: "60%", height: "100%",
+                      background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent)",
+                      animation: "shimmer 4s ease-in-out 1s infinite",
+                    }} />
+                    <span style={{ position: "relative", zIndex: 1 }}>Enter Arena ⚔️</span>
+                  </div>
+                </div>
+              </Glass>
+
+              {/* ── DAILY QUEST ── */}
+              <Glass
+                onClick={() => {
+                  if (!dailyDone) {
+                    setDailyDone(true);
+                    showToast("📅", "+50 XP, +50 Coins!");
+                  }
+                }}
+                glow={dailyDone ? null : `${C.yellow}08`}
+                animate="fadeSlideUp 0.45s ease 0.35s both"
+                style={{
+                  padding: "14px 16px",
+                  marginTop: 2,
+                  marginBottom: 4,
+                  border: dailyDone ? "1px solid rgba(255,255,255,0.04)" : `1px solid ${C.yellow}25`,
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{
+                    width: 44, height: 44, borderRadius: 14,
+                    background: dailyDone
+                      ? "rgba(255,255,255,0.04)"
+                      : `linear-gradient(135deg, ${C.yellow}20, ${C.orange}15)`,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    fontSize: 22, flexShrink: 0,
+                    border: dailyDone ? "1px solid rgba(255,255,255,0.04)" : `1px solid ${C.yellow}25`,
+                  }}>
+                    {dailyDone ? "✅" : "🎯"}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{
+                      fontFamily: "'Fredoka', sans-serif", fontSize: 14, fontWeight: 700,
+                      color: dailyDone ? C.textDim : "white",
+                    }}>
+                      {dailyDone ? "Daily Quest Complete" : "Daily Quest"}
+                    </div>
+                    <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>
+                      {dailyDone ? "+50 XP and +50 coins claimed" : "Answer 5 questions today → +50 XP +50 🪙"}
+                    </div>
+                  </div>
+                  {!dailyDone && (
+                    <div style={{
+                      background: `linear-gradient(135deg, ${C.yellow}, ${C.orange})`,
+                      borderRadius: 10, padding: "7px 14px",
+                      fontSize: 10, fontWeight: 800, color: C.bg,
+                      boxShadow: `0 3px 12px ${C.yellow}35`,
+                      border: "1px solid rgba(255,255,255,0.1)",
+                    }}>CLAIM</div>
+                  )}
+                </div>
+              </Glass>
+
+              {/* ── QUICK PRACTICE SECTIONS ── */}
+              <div style={{ animation: "fadeSlideUp 0.45s ease 0.45s both", marginTop: 2 }}>
+                <div style={{
+                  fontSize: 10, fontWeight: 800, color: C.textDim,
+                  letterSpacing: 1.5, textTransform: "uppercase",
+                  marginBottom: 8, paddingLeft: 4,
+                }}>Quick Practice</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {[
+                    { icon: "📝", name: "Reading & Writing", count: 5, color: C.purple, grad: `linear-gradient(135deg, ${C.purple}, ${C.purpleDk})` },
+                    { icon: "🧮", name: "Math (No Calc)", count: 5, color: C.mint, grad: `linear-gradient(135deg, ${C.mint}, ${C.mintDk})` },
+                    { icon: "📊", name: "Math (Calculator)", count: 3, color: C.blue, grad: `linear-gradient(135deg, ${C.blue}, #339AF0)` },
+                  ].map((s) => (
+                    <Glass key={s.name} onClick={() => showToast(s.icon, `Starting ${s.name}...`)} style={{ padding: "12px 16px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                        <div style={{
+                          width: 42, height: 42, borderRadius: 14,
+                          background: s.grad,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 18, flexShrink: 0,
+                          boxShadow: `0 4px 16px ${s.color}30`,
+                          border: "1px solid rgba(255,255,255,0.12)",
+                        }}>{s.icon}</div>
+                        <div style={{ flex: 1 }}>
+                          <div style={{
+                            fontFamily: "'Fredoka', sans-serif", fontSize: 14, fontWeight: 700,
+                            color: "white",
+                          }}>{s.name}</div>
+                          <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>{s.count} questions ready</div>
+                        </div>
+                        <div style={{
+                          width: 28, height: 28, borderRadius: 8,
+                          background: "rgba(255,255,255,0.04)",
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 14, color: C.textDim,
+                        }}>›</div>
+                      </div>
+                    </Glass>
+                  ))}
+                </div>
+              </div>
+
+              {/* Bottom spacer */}
+              <div style={{ height: 8 }} />
+            </>
+          ) : (
+            <div style={{ flex: 1, minHeight: 0, display: "flex", paddingBottom: 8 }}>
+              <Glass
+                glow={view === "buddy" ? `${C.mint}08` : view === "friends" ? `${C.purple}08` : `${C.yellow}08`}
+                animate="fadeSlideUp 0.35s ease both"
+                style={{ flex: 1, minHeight: 0, padding: 0, overflow: "hidden", display: "flex", borderRadius: 24 }}
+              >
+                <div style={{ flex: 1, minHeight: 0 }}>
+                  <Suspense
+                    fallback={
+                      <div
+                        style={{
+                          height: "100%",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexDirection: "column",
+                          gap: 12,
+                          background: C.bg,
+                          color: "white",
+                          padding: 20,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: 36,
+                            height: 36,
+                            border: `3px solid ${C.bgLight}`,
+                            borderTopColor: C.mint,
+                            borderRadius: "50%",
+                            animation: "spin 0.8s linear infinite",
+                          }}
+                        />
+                        <div style={{ fontFamily: "'Fredoka', sans-serif", fontWeight: 700, color: C.textMid }}>
+                          Loading...
+                        </div>
+                      </div>
+                    }
+                  >
+                    {view === "buddy" && <ChatBot />}
+                    {view === "friends" && <Leaderboard />}
+                    {view === "flash" && <FlashMission />}
+                  </Suspense>
+                </div>
+              </Glass>
+            </div>
+          )}
+        </div>
+
+        {/* ═══ BOTTOM NAV ═══ */}
+        <BottomNav
+          active={activeTab}
+          onTap={(id) => {
+            if (id === "home") {
+              setView("home");
+              return;
+            }
+            setView(id);
+          }}
+        />
       </div>
+        </>
+      )}
     </>
   );
 }
